@@ -113,13 +113,11 @@ public class MockDriver implements Driver {
 
   @Override
   public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) throws SQLException {
-    // TODO Auto-generated method stub
     return null;
   }
 
   @Override
   public boolean jdbcCompliant() {
-    // TODO Auto-generated method stub
     return false;
   }
 }

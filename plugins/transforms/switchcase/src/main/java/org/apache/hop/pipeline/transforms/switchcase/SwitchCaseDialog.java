@@ -106,8 +106,6 @@ public class SwitchCaseDialog extends BaseTransformDialog {
     wFieldName.setLayoutData(fdFieldName);
     wFieldName.addModifyListener(lsMod);
 
-    // TODO: grab field list in thread in the background...
-    //
     try {
       IRowMeta inputFields = pipelineMeta.getPrevTransformFields(variables, transformMeta);
       wFieldName.setItems(inputFields.getFieldNames());

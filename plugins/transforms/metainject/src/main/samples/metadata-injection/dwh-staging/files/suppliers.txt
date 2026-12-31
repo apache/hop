@@ -1,0 +1,9 @@
+sup_id|sup_name|contact_email|country|lead_days|rating
+'SUP-01'|'EuroChip | Components NV'|'sales@eurochip.example.com'|'BE'|5|4.8
+'SUP-02'|'Nordic Woodworks AB'|'orders@nordicwood.example.com'|'SE'|10|4.6
+'SUP-03'|'Rhein Precision GmbH'|'b2b@rheinprecision.example.com'|'DE'|4|4.9
+'SUP-04'|'Milano Design Studio'|'supply@milanodesign.example.com'|'IT'|12|4.5
+'SUP-05'|'OptiScreen Europe BV'|'trade@optiscreen.example.com'|'NL'|6|4.7
+'SUP-06'|'Iberia Metal & Glass'|'info@iberiametal.example.com'|'ES'|8|4.3
+'SUP-07'|'Celtic Packaging Ltd'|'dispatch@celticpack.example.com'|'IE'|3|4.8
+'SUP-08'|'Baltic Acoustics Sp.'|'contact@balticacoustics.example.com'|'PL'|7|4.4

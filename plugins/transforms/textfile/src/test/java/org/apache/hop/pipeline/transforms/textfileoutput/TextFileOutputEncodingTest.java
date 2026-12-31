@@ -257,7 +257,7 @@ class TextFileOutputEncodingTest {
 
     TextFileOutputData data = new TextFileOutputData();
     // The bytes are captured in memory. Skip the VFS lineage lookup that runs when a file closes.
-    data.setBeamContext(true);
+    data.setBundled(true);
     EncodingProbe probe =
         new EncodingProbe(
             helper.transformMeta, meta, data, helper.pipelineMeta, helper.pipeline, storage);

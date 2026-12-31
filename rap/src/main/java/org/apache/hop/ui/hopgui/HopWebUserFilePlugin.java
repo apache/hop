@@ -62,6 +62,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.EnterStringDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
+import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.core.security.HopSecurityUi;
 import org.apache.hop.ui.hopgui.file.IHopFileTypeHandler;
 import org.apache.hop.ui.hopgui.file.pipeline.HopGuiPipelineGraph;
@@ -69,6 +70,7 @@ import org.apache.hop.ui.hopgui.file.workflow.HopGuiWorkflowGraph;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.eclipse.rap.rwt.RWT;
 import org.eclipse.rap.rwt.service.UISession;
+import org.eclipse.swt.SWT;
 import org.w3c.dom.Node;
 
 /** Hop Web menu actions for opening and saving files on the user's computer. */
@@ -132,7 +134,7 @@ public class HopWebUserFilePlugin {
     }
     try {
       transfer()
-          .open(
+          .openMultiple(
               HOP_FILE_EXTENSIONS,
               MAX_HOP_FILE_SIZE,
               new UserFileTransfer.UploadListener() {
@@ -144,6 +146,12 @@ public class HopWebUserFilePlugin {
                 @Override
                 public void error(Exception exception) {
                   showError("HopGui.FileBrowser.Error.Upload", exception);
+                }
+
+                @Override
+                public void duplicateFilenames(List<String> filenames) {
+                  showWarning(
+                      "HopGui.FileBrowser.Warning.DuplicateNames", String.join(", ", filenames));
                 }
               });
     } catch (Exception e) {
@@ -326,11 +334,11 @@ public class HopWebUserFilePlugin {
   }
 
   private void openUploadedFile(String filename, Path uploadedFile) {
+    String safeName = safeFilename(filename, "");
     try {
       if (!HopSecurityUi.check(Permission.FILE_VIEW)) {
         return;
       }
-      String safeName = safeFilename(filename, "");
       HopGui hopGui = HopGui.getInstance();
       AbstractMeta model =
           readUploadedFile(
@@ -352,7 +360,7 @@ public class HopWebUserFilePlugin {
               : HopExtensionPoint.WorkflowAfterOpen.id,
           model);
     } catch (Exception e) {
-      showError("HopGui.FileBrowser.Error.Open", e);
+      showError("HopGui.FileBrowser.Error.Open", e, safeName);
     }
   }
 
@@ -668,12 +676,23 @@ public class HopWebUserFilePlugin {
     }
   }
 
-  private static void showError(String messageKey, Exception cause) {
+  private static void showError(String messageKey, Exception cause, String... arguments) {
     String title = BaseMessages.getString(PKG, "HopGui.FileBrowser.Error.Title");
-    String message = BaseMessages.getString(PKG, messageKey);
+    String message = BaseMessages.getString(PKG, messageKey, arguments);
     HopGui.getInstance().getLog().logError(message, cause);
     new ErrorDialog(
         HopGui.getInstance().getActiveShell(), title, message, new HopException(message));
+  }
+
+  private static void showWarning(String messageKey, String... arguments) {
+    String title = BaseMessages.getString(PKG, "HopGui.FileBrowser.Error.Title");
+    String message = BaseMessages.getString(PKG, messageKey, arguments);
+    HopGui.getInstance().getLog().logBasic(message);
+    MessageBox box =
+        new MessageBox(HopGui.getInstance().getActiveShell(), SWT.OK | SWT.ICON_WARNING);
+    box.setText(title);
+    box.setMessage(message);
+    box.open();
   }
 
   private static final class CountingInputStream extends FilterInputStream {

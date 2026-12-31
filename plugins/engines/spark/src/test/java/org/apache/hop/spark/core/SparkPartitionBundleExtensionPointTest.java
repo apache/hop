@@ -19,12 +19,15 @@ package org.apache.hop.spark.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.TransformInitThread;
@@ -43,14 +46,14 @@ class SparkPartitionBundleExtensionPointTest {
   }
 
   @Test
-  void aTransformOnASparkPartitionWritesItsOwnBundle() {
+  void aTransformOnASparkPartitionRunsInBundles() {
     BaseTransformData data = new BaseTransformData() {};
     IVariables pipeline = new Variables();
     pipeline.setVariable(SparkConst.VAR_PARTITION_NR, "5");
     new SparkPartitionBundleExtensionPoint()
         .callExtensionPoint(LogChannel.GENERAL, pipeline, initThread(data));
-    assertTrue(data.isBeamContext());
-    assertEquals(5, data.getBeamBundleNr());
+    assertTrue(data.isBundled());
+    assertEquals(5, data.getBundleNr());
   }
 
   @Test
@@ -58,6 +61,29 @@ class SparkPartitionBundleExtensionPointTest {
     BaseTransformData data = new BaseTransformData() {};
     new SparkPartitionBundleExtensionPoint()
         .callExtensionPoint(LogChannel.GENERAL, new Variables(), initThread(data));
-    assertFalse(data.isBeamContext());
+    assertFalse(data.isBundled());
+  }
+
+  @Test
+  void aPipelineOfATransformOnEveryPartitionRunsParallelCopies() {
+    LocalPipelineEngine pipeline = new LocalPipelineEngine(new PipelineMeta());
+    pipeline.setVariable(SparkConst.VAR_PARTITION_NR, "5");
+    pipeline.setVariable(SparkConst.VAR_PARALLEL_COPY, "Y");
+    new SparkPartitionBundleExtensionPoint()
+        .callExtensionPoint(LogChannel.GENERAL, pipeline, initThread(new BaseTransformData() {}));
+    assertEquals(5, pipeline.getEngineBundleNr());
+  }
+
+  @Test
+  void aPipelineOfATransformOnOnePartitionRunsNoParallelCopies() {
+    LocalPipelineEngine pipeline = new LocalPipelineEngine(new PipelineMeta());
+    pipeline.setVariable(SparkConst.VAR_PARTITION_NR, "0");
+    pipeline.setVariable(SparkConst.VAR_PARALLEL_COPY, "N");
+    BaseTransformData data = new BaseTransformData() {};
+    new SparkPartitionBundleExtensionPoint()
+        .callExtensionPoint(LogChannel.GENERAL, pipeline, initThread(data));
+    assertNull(pipeline.getEngineBundleNr());
+    // It still runs in bundles: batchComplete() ends the partition, not the input
+    assertTrue(data.isBundled());
   }
 }

@@ -142,6 +142,14 @@ class MetadataPropertyListsTest {
     private List<Map<String, String>> maps;
   }
 
+  /** A list that leaves a property of its items out of the XML of a file. */
+  @Getter
+  @Setter
+  public static class WithLeftOut {
+    @HopMetadataProperty(groupKey = "columns", key = "column", childKeysToIgnore = "alias")
+    private List<Column> columns;
+  }
+
   @BeforeAll
   static void beforeAll() throws Exception {
     HopClientEnvironment.init();
@@ -281,6 +289,19 @@ class MetadataPropertyListsTest {
       assertSame(columns, table.getColumns(), value);
       assertEquals(List.of("a"), names(table), value);
     }
+  }
+
+  @Test
+  void whatAListLeavesOutOfItsItemsIsNotSet() throws Exception {
+    WithLeftOut target = new WithLeftOut();
+
+    assertEquals(
+        List.of("columns"),
+        MetadataPropertySetter.set(
+            target, Map.of("columns", "[{\"name\": \"id\", \"aliases\": [\"key\"]}]")));
+    assertNull(target.getColumns());
+    assertEquals(
+        List.of(), MetadataPropertySetter.set(target, Map.of("columns", "[{\"name\": \"id\"}]")));
   }
 
   @Test

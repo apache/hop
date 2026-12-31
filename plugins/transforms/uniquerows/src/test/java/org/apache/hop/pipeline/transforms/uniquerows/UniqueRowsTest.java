@@ -290,7 +290,7 @@ class UniqueRowsTest {
     Object[] previous = new Object[] {"Alice"};
     transformMockHelper.iTransformData.previous = previous;
     transformMockHelper.iTransformData.counter = 2;
-    when(transformMockHelper.iTransformData.isBeamContext()).thenReturn(true);
+    when(transformMockHelper.iTransformData.isBundled()).thenReturn(true);
     uniqueRows = spy(uniqueRows);
 
     uniqueRows.batchComplete();

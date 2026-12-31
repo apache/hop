@@ -4243,7 +4243,7 @@ public class ValueMetaBase implements IValueMeta {
   }
 
   /**
-   * TODO: change Desc to Code all over the place. Make sure we can localise this stuff later on.
+   * Get the name of a value type.
    *
    * @param type the type
    * @return the description (code) of the type

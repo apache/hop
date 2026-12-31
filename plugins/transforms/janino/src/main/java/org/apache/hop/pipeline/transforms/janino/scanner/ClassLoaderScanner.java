@@ -36,7 +36,7 @@ import org.apache.xbean.finder.archive.FilteredArchive;
 import org.apache.xbean.finder.archive.JarArchive;
 import org.apache.xbean.finder.filter.Filters;
 
-// note: for now manifest.mf classpath are not handled, todo: review if needed (unlikely normally)
+// note: for now manifest.mf classpath are not handled (unlikely to be needed)
 public final class ClassLoaderScanner {
   public Collection<Method> findMethodsWithAnnotationInPackage(
       ClassLoader classLoader, String packageName, Class<? extends Annotation> annotation)
@@ -56,11 +56,6 @@ public final class ClassLoaderScanner {
             archives.size() == 1 ? archives.getFirst() : new CompositeArchive(archives),
             Filters.packages(packageName));
     try {
-      // todo: review if we try to check if META-INF/jandex.idx exists in the jar/dir
-      //       and use it instead of doing a bytecode scanning with asm
-      //       -> requires dev to use jandex but can be more consistent with plugins
-      //          -> likely better: drop all that and do scanning at build time with ServiceLoader
-      // registration using a maven plugin or CLI to generate the right metadata
       return new AnnotationFinder(aggregated, true).findAnnotatedMethods(annotation);
     } finally {
       if (aggregated instanceof AutoCloseable a) { // Composite/Jar archives
@@ -128,7 +123,7 @@ public final class ClassLoaderScanner {
           !(jarFile = new File(jp)).exists() && (idx = jarPath.indexOf("!/", idx + 1)) > 0;
           jp = jarPath.substring(0, idx)) {}
       try (final var jar = new JarFile(jarFile)) {
-        // todo: enhance with mjar support but so unlikely that we don't care for now
+        // multi-release jars are not supported, they are unlikely here
         final var hasPck = jar.getEntry(packageName.replace('.', '/') + '/') != null;
         if (!hasPck) {
           return false;

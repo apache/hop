@@ -257,7 +257,6 @@ public class CoalesceDialog extends BaseTransformDialog {
     dispose();
   }
 
-  // TODO: Find a global function
   private static boolean getBooleanFromString(final String s) {
 
     if (Utils.isEmpty(s)) return false;
@@ -265,7 +264,6 @@ public class CoalesceDialog extends BaseTransformDialog {
     return BaseMessages.getString(PKG, CONST_SYSTEM_COMBO_YES).equals(s);
   }
 
-  // TODO: Find a global function
   private static String getStringFromBoolean(final boolean b) {
     return b
         ? BaseMessages.getString(PKG, CONST_SYSTEM_COMBO_YES)

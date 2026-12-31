@@ -525,8 +525,6 @@ public class Repeat extends ActionBase implements IAction, Cloneable {
     } else if (isWorkflow(realFilename)) {
       return loadWorkflow(realFilename, metadataProvider, variables);
     } else {
-      // TODO: open the file, see what's in there.
-      //
       throw new HopException(
           "Can't tell if this workflow action is referencing a transformation or a workflow");
     }

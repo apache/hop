@@ -155,7 +155,6 @@ public class HopFileTypeRegistry {
     if (filterNames.size() > 1) {
       // Add an entry for all the types
       //
-      // TODO: Add Translation
       filterNames.add(0, BaseMessages.getString(PKG, "HopFileTypeRegistry.FileTypes.All.Label"));
     }
     return filterNames.toArray(new String[0]);

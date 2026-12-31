@@ -84,24 +84,6 @@ public final class McpFileTools {
     return List.of(
         McpTools.projectSpecification(
             jsonMapper,
-            GET_TRANSFORM,
-            description("transform", "pipeline", ".hpl", "replace_transform"),
-            schema("load/orders" + McpProposeTools.PIPELINE_EXTENSION, "transform"),
-            McpTools.READ_ONLY,
-            null,
-            redactor,
-            this::getTransform),
-        McpTools.projectSpecification(
-            jsonMapper,
-            GET_ACTION,
-            description("action", "workflow", ".hwf", "replace_action"),
-            schema("main" + McpProposeTools.WORKFLOW_EXTENSION, "action"),
-            McpTools.READ_ONLY,
-            null,
-            redactor,
-            this::getAction),
-        McpTools.projectSpecification(
-            jsonMapper,
             COMPARE_FILES,
             "Compare two pipelines, or two workflows, of the active Hop project as they are now:"
                 + " the transforms or actions and the hops that only one of them has, those that"
@@ -124,7 +106,25 @@ public final class McpFileTools {
             McpTools.READ_ONLY,
             null,
             redactor,
-            this::compareFiles));
+            this::compareFiles),
+        McpTools.projectSpecification(
+            jsonMapper,
+            GET_TRANSFORM,
+            description("transform", "pipeline", ".hpl", "replace_transform"),
+            schema("load/orders" + McpProposeTools.PIPELINE_EXTENSION, "transform"),
+            McpTools.READ_ONLY,
+            null,
+            redactor,
+            this::getTransform),
+        McpTools.projectSpecification(
+            jsonMapper,
+            GET_ACTION,
+            description("action", "workflow", ".hwf", "replace_action"),
+            schema("main" + McpProposeTools.WORKFLOW_EXTENSION, "action"),
+            McpTools.READ_ONLY,
+            null,
+            redactor,
+            this::getAction));
   }
 
   private static String description(String part, String type, String extension, String replace) {

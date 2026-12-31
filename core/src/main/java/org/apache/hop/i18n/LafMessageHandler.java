@@ -30,9 +30,6 @@ public class LafMessageHandler extends GlobalMessages {
     replaceWith = BasePropertyHandler.getProperty("LAFpackage");
   }
 
-  // TODO: modify base class to include a mandatory accessor so that this singleton instantiation
-  // can be
-  // TODO: better controlled
   public LafMessageHandler() {
     super();
     reinit();

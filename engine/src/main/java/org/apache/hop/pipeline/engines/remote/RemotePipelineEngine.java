@@ -150,8 +150,8 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
   protected IPipelineEngine<PipelineMeta> parentPipeline;
   protected IWorkflowEngine<WorkflowMeta> parentWorkflow;
   protected LogLevel logLevel;
-  protected boolean feedbackShown; // TODO factor out
-  protected int feedbackSize; // TODO factor out
+  protected boolean feedbackShown;
+  protected int feedbackSize;
 
   protected String containerId;
 
@@ -183,6 +183,9 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
 
   protected int lastLogLineNr;
   protected Timer refreshTimer;
+
+  /** Status polls in a row that failed. */
+  private int failedPolls;
 
   /** The named parameters. */
   protected INamedParameters namedParams = new NamedParameters();
@@ -401,7 +404,6 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
           // The executionConfiguration should not include external references here because all the
           // resources should be
           // retrieved from the exported zip file
-          // TODO: Serialize metadata objects to JSON and include it in the zip file
           //
           PipelineExecutionConfiguration clonedConfiguration =
               (PipelineExecutionConfiguration) executionConfiguration.clone();
@@ -571,7 +573,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
             new TimerTask() {
               @Override
               public void run() {
-                getPipelineStatus();
+                pollPipelineStatus();
               }
             };
         refreshTimer = new Timer();
@@ -594,10 +596,67 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
     }
   }
 
+  /**
+   * The poll of the refresh timer. An exception would end that timer, and nothing else tells a
+   * parent in {@link #waitUntilFinished()} that the run is over. So one lost answer is only logged,
+   * and the run ends with an error when the server fails to give the status time after time.
+   */
+  private void pollPipelineStatus() {
+    try {
+      getPipelineStatus();
+      failedPolls = 0;
+    } catch (Throwable e) {
+      failedPolls++;
+      if (finished) {
+        logChannel.logError("Error handling the end of pipeline '" + subject.getName() + "'", e);
+      } else if (failedPolls < RemoteHopServer.MAX_FAILED_POLLS) {
+        logChannel.logBasic(
+            "Could not read the status of pipeline '"
+                + subject.getName()
+                + "' from hop server '"
+                + hopServer.getName()
+                + "' ("
+                + failedPolls
+                + " time(s) in a row), trying again: "
+                + Const.getRootCauseMessage(e));
+      } else {
+        endWithoutStatus(e);
+      }
+    }
+  }
+
+  /** The run is over on this side, with an error, because its status can't be read any more. */
+  private synchronized void endWithoutStatus(Throwable e) {
+    ExecutorUtil.cleanup(refreshTimer);
+    logChannel.logError(
+        "Pipeline '"
+            + subject.getName()
+            + "' ends with an error, because its status can't be read from hop server '"
+            + hopServer.getName()
+            + "' any more. It may still be running there.",
+        e);
+    errors++;
+    statusDescription = Pipeline.STRING_FINISHED_WITH_ERRORS;
+    engineMetrics.setEndDate(new Date());
+    running = false;
+    paused = false;
+    finished = true;
+    try {
+      fireExecutionFinishedListeners();
+    } catch (Throwable listenerFailure) {
+      logChannel.logError(
+          "Error handling the end of pipeline '" + subject.getName() + "'", listenerFailure);
+    }
+  }
+
   synchronized void getPipelineStatus() throws HopRuntimeException {
     try {
       HopServerPipelineStatus pipelineStatus =
           hopServer.requestPipelineStatus(this, subject.getName(), containerId, lastLogLineNr);
+      if (pipelineStatus.getPipelineName() == null) {
+        // Not a status but an error. Read as a status, it's that of a run that ended without errors
+        throw new HopException("The server doesn't know this pipeline, it may have been restarted");
+      }
       synchronized (engineMetrics) {
         hasHaltedComponents = false;
         engineMetrics.setStartDate(pipelineStatus.getExecutionStartDate());
@@ -684,11 +743,12 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
           logChannel.logBasic(pipelineStatus.getLoggingString());
         }
 
-        // If the pipeline is finished, cancel the timer task
+        // If the pipeline is finished, cancel the timer task. First, so a listener that fails isn't
+        // called again by the next poll.
         //
         if (finished) {
-          firePipelineExecutionFinishedListeners();
           ExecutorUtil.cleanup(refreshTimer);
+          firePipelineExecutionFinishedListeners();
           logChannel.logBasic(
               "Execution finished on a remote pipeline engine with run configuration '"
                   + pipelineRunConfiguration.getName()
@@ -863,7 +923,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
 
   @Override
   public String getComponentLogText(String componentName, int copyNr) {
-    return ""; // TODO implement this
+    return "";
   }
 
   @Override
@@ -989,7 +1049,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
 
   @Override
   public boolean isSafeModeEnabled() {
-    return false; // TODO: implement
+    return false;
   }
 
   @Override
@@ -998,7 +1058,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
       int fromTransformCopy,
       String toTransformName,
       int toTransformCopy) {
-    return null; // TODO factor out
+    return null;
   }
 
   // Logging object methods...
@@ -1083,7 +1143,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
 
   @Override
   public void setInternalHopVariables(IVariables var) {
-    // TODO: get rid of this method.  Internal variables should always be available.
+    // Do nothing
   }
 
   /**

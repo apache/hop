@@ -151,7 +151,7 @@ When the file name of the store uses `+${HOP_CONFIG_FOLDER}+`, as it does by def
 |===
 
 A scope is left out when there is nothing to serve it with: the propose and apply scopes need a project, and the apply scope needs the propose scope.
-Without a knowledge store, the read scope offers `get_component_schema`, `get_metadata_schema` and, in a project, `validate_file`.
+Without a knowledge store, the read scope offers `get_component_schema`, `get_metadata_schema` and, in a project, `validate_file`, `list_executions` and `get_execution`.
 
 A tool set is for one project.
 Its proposals are kept in memory: build one tool set per project and keep it for as long as callers may apply their proposals.

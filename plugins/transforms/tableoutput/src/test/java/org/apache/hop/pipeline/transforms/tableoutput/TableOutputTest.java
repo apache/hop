@@ -207,6 +207,19 @@ class TableOutputTest {
     verify(tableOutputSpy).truncateTable();
   }
 
+  /** A pipeline that is stopped before its first row keeps the rows that are in the table. */
+  @Test
+  void testProcessRow_doesNotTruncateIfStoppedBeforeTheFirstRow() throws Exception {
+    when(tableOutputMeta.isTruncateTable()).thenReturn(true);
+    doReturn(true).when(tableOutputSpy).isStopped();
+    doReturn(null).when(tableOutputSpy).getRow();
+
+    boolean result = tableOutputSpy.processRow();
+
+    assertFalse(result);
+    verify(tableOutputSpy, never()).truncateTable();
+  }
+
   @Test
   void testProcessRow_doesNotTruncateIfNoRowsAvailableAndTruncateIsOff() throws Exception {
     when(tableOutputMeta.isTruncateTable()).thenReturn(false);

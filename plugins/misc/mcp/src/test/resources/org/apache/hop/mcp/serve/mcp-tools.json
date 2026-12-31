@@ -136,6 +136,72 @@
       "idempotentHint" : true,
       "openWorldHint" : false
     }
+  }, {
+    "name" : "list_executions",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "location" : {
+          "type" : "string",
+          "description" : "The name of the execution information location; only needed when the project has more than one"
+        },
+        "type" : {
+          "type" : "string",
+          "enum" : [ "pipeline", "workflow" ]
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "failed", "running", "finished" ],
+          "description" : "A failed execution can be a finished one as well"
+        },
+        "text" : {
+          "type" : "string",
+          "description" : "Only the executions with this text in their name, ignoring case, in their id or in their start date, such as 2026/12/31 23:59 in the time zone of the server"
+        },
+        "children" : {
+          "type" : "boolean",
+          "description" : "Also list the pipelines and workflows that another execution started"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 200,
+          "description" : "The most executions to return, 50 by default"
+        }
+      }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_execution",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the execution"
+        },
+        "location" : {
+          "type" : "string",
+          "description" : "The name of the execution information location; only needed when the project has more than one"
+        },
+        "children" : {
+          "type" : "boolean",
+          "description" : "Also return the actions of a workflow that ran, and the pipelines and workflows this execution started. Finding them can take long in a location with many executions."
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
   } ],
   "hop.propose" : [ {
     "name" : "propose_pipeline_change",
@@ -382,6 +448,32 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "compare_files",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The one file, relative to the project home, such as load/orders.hpl"
+        },
+        "otherPath" : {
+          "type" : "string",
+          "description" : "The other file, of the same type"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of a transform or action that both have; leave it out to compare all of the files"
+        }
+      },
+      "required" : [ "path", "otherPath" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "get_transform",
     "inputSchema" : {
       "type" : "object",
@@ -426,24 +518,31 @@
       "openWorldHint" : false
     }
   }, {
-    "name" : "compare_files",
+    "name" : "get_execution_log",
     "inputSchema" : {
       "type" : "object",
       "properties" : {
-        "path" : {
+        "id" : {
           "type" : "string",
-          "description" : "The one file, relative to the project home, such as load/orders.hpl"
+          "description" : "The id of the execution"
         },
-        "otherPath" : {
+        "location" : {
           "type" : "string",
-          "description" : "The other file, of the same type"
+          "description" : "The name of the execution information location; only needed when the project has more than one"
         },
-        "name" : {
-          "type" : "string",
-          "description" : "The name of a transform or action that both have; leave it out to compare all of the files"
+        "offset" : {
+          "type" : "integer",
+          "minimum" : 0,
+          "description" : "Skip this many lines; left out, the last lines are returned"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 2000,
+          "description" : "The most lines to return, 200 by default"
         }
       },
-      "required" : [ "path", "otherPath" ]
+      "required" : [ "id" ]
     },
     "annotations" : {
       "readOnlyHint" : true,

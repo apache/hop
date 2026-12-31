@@ -78,7 +78,8 @@ public class RunThread implements Runnable {
       // A debug session parks the thread here until the controller grants a row.
       // A normal run leaves the controller null and keeps the tight processRow loop.
       DebugController debug = debugController();
-      while (true) {
+      // A transform that was stopped before it got here doesn't process a first row
+      while (!transform.isStopped()) {
         if (debug != null && !debug.beforeProcessRow(transform)) {
           break;
         }

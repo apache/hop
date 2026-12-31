@@ -149,8 +149,6 @@ public class BeamBQOutputTransform extends PTransform<PCollection<HopRow>, PDone
               .withMethod(method)
               .withFormatFunction(formatFunction);
 
-      // TODO: pass the results along the way at some point
-      //
       input.apply(transformName, bigQueryWrite);
 
       // End of the line

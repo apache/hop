@@ -57,7 +57,7 @@ public sealed interface PipelineEdit {
 
   /**
    * Replace the settings of a transform with those of a {@code <transform>} element of the same
-   * plugin. Its name and place on the canvas stay.
+   * plugin. Its name, its place on the canvas and its error handling stay.
    */
   record ReplaceTransform(String name, String transformXml) implements PipelineEdit {}
 

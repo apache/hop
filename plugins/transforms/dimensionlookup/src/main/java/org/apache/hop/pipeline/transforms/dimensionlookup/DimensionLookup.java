@@ -1048,8 +1048,14 @@ public class DimensionLookup extends BaseTransform<DimensionLookupMeta, Dimensio
         asType(data.outputRowMeta.getValueMeta(outputIndex), returnRow[inputIndex++]);
     outputIndex++;
 
-    // skip the version in the input
-    inputIndex++;
+    // Skip what precedes the "extra fields": a lookup in the table returns the version after the
+    // technical key, a row of the preloaded cache the natural keys (see preloadCache()).
+    //
+    if (!meta.isUpdate() && meta.isPreloadingCache()) {
+      inputIndex += data.preloadKeyIndexes.length;
+    } else {
+      inputIndex++;
+    }
 
     // Then get the "extra fields"...
     // don't return date from-to fields, they can be returned when explicitly

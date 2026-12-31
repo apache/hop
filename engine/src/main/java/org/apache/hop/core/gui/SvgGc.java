@@ -443,7 +443,7 @@ public class SvgGc implements IGc {
     switchForegroundBackgroundColors();
   }
 
-  // TODO: complete code
+  /** Gradients are not supported: this fills with the background color. */
   @Override
   public void fillGradientRectangle(int x, int y, int width, int height, boolean vertical) {
     fillRectangle(x, y, width, height);

@@ -467,7 +467,8 @@ public class XmlMetadataUtil {
       xml.append(XmlHandler.addTagValue(tag, doubleValue));
     } else if (parentObject instanceof Date date) {
       xml.append(XmlHandler.addTagValue(tag, date));
-    } else if (parentObject.getClass().isEnum()) {
+    } else if (parentObject instanceof Enum<?>) {
+      // Not getClass().isEnum(): a constant with a body has a class of its own, which isn't an enum
       serializeEnumToXMl(parentObject, tag, storeWithCode, xml);
     } else if (parentObject instanceof java.util.List<?> listItems) {
       serializeListToXml(parentProperty, groupKey, tag, listItems, xml);

@@ -120,7 +120,6 @@ public class SimpleResourceNaming implements IResourceNaming {
   }
 
   private String handleScript(String prefix, String originalFilePath, String extension) {
-    // TODO Auto-generated method stub
     return null;
   }
 
@@ -156,7 +155,7 @@ public class SimpleResourceNaming implements IResourceNaming {
   }
 
   /**
-   * Create a parameter name from an path TODO: actually use the original path
+   * Create a parameter name: a sequence number, the original path is not part of it
    *
    * @param originalFilePath
    * @return the new parameter name

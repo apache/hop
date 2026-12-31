@@ -209,9 +209,10 @@ class McpStdioServerTest {
               Map.entry(McpMetadataTools.PROPOSE_METADATA_OBJECT, false),
               Map.entry(McpProposeTools.GET_PROPOSAL, true),
               Map.entry(McpProposeTools.LIST_PROPOSALS, true),
+              Map.entry(McpFileTools.COMPARE_FILES, true),
               Map.entry(McpFileTools.GET_TRANSFORM, true),
               Map.entry(McpFileTools.GET_ACTION, true),
-              Map.entry(McpFileTools.COMPARE_FILES, true)),
+              Map.entry(McpExecutionTools.GET_EXECUTION_LOG, true)),
           readOnly);
 
       JsonNode proposal =

@@ -105,22 +105,13 @@ public class SftpConnectionEditor extends MetadataEditor<SftpConnection> {
             .asNameField(NamingSchemeTypes.HOP_METADATA);
     wDescription = addTextLine(parent, wName, "SftpConnectionEditor.Description.Label");
 
-    Button wTest = new Button(parent, SWT.PUSH);
-    wTest.setText(BaseMessages.getString(PKG, "SftpConnectionEditor.Test.Button"));
-    PropsUi.setLook(wTest);
-    FormData fdTest = new FormData();
-    fdTest.left = new FormAttachment(middle, 0);
-    fdTest.bottom = new FormAttachment(100, 0);
-    wTest.setLayoutData(fdTest);
-    wTest.addListener(SWT.Selection, e -> test());
-
     CTabFolder wTabFolder = new CTabFolder(parent, SWT.BORDER);
     PropsUi.setLook(wTabFolder, Props.WIDGET_STYLE_TAB);
     FormData fdTabFolder = new FormData();
     fdTabFolder.left = new FormAttachment(0, 0);
     fdTabFolder.top = new FormAttachment(wDescription, margin * 2);
     fdTabFolder.right = new FormAttachment(100, 0);
-    fdTabFolder.bottom = new FormAttachment(wTest, -margin);
+    fdTabFolder.bottom = new FormAttachment(100, 0);
     wTabFolder.setLayoutData(fdTabFolder);
 
     createServerTab(variables, wTabFolder);
@@ -499,6 +490,12 @@ public class SftpConnectionEditor extends MetadataEditor<SftpConnection> {
 
   @Override
   public Button[] createButtonsForButtonBar(Composite parent) {
-    return VfsFileExplorerViews.exploreButton(parent, this);
+    Button wTest = new Button(parent, SWT.PUSH);
+    wTest.setText(BaseMessages.getString(PKG, "SftpConnectionEditor.Test.Button"));
+    wTest.addListener(SWT.Selection, e -> test());
+
+    Button wExplore = VfsFileExplorerViews.exploreButton(parent, this)[0];
+
+    return new Button[] {wTest, wExplore};
   }
 }

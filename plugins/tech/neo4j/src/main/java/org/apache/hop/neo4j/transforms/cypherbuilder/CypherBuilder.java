@@ -405,7 +405,7 @@ public class CypherBuilder extends BaseTransform<CypherBuilderMeta, CypherBuilde
 
   @Override
   public void batchComplete() throws HopException {
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       emptyRowParametersList();
     }
   }
