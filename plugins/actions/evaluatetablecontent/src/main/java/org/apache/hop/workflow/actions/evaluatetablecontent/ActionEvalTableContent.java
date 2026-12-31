@@ -75,7 +75,9 @@ public class ActionEvalTableContent extends ActionBase {
   @HopMetadataProperty(key = "is_custom_sql")
   private boolean useCustomSql;
 
-  @HopMetadataProperty(key = "custom_sql")
+  @HopMetadataProperty(
+      key = "custom_sql",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SQL_SELECT)
   private String customSql;
 
   @HopMetadataProperty(
@@ -83,10 +85,14 @@ public class ActionEvalTableContent extends ActionBase {
       hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
   private String connection;
 
-  @HopMetadataProperty(key = "tablename")
+  @HopMetadataProperty(
+      key = "tablename",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
   private String tableName;
 
-  @HopMetadataProperty(key = "schemaname")
+  @HopMetadataProperty(
+      key = "schemaname",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SCHEMA)
   private String schemaname;
 
   @HopMetadataProperty(key = "limit")
