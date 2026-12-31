@@ -40,12 +40,14 @@ final class McpEdits {
   static final String CONFIGURE_TRANSFORM = "configure_transform";
   static final String REPLACE_TRANSFORM = "replace_transform";
   static final String MOVE_TRANSFORM = "move_transform";
+  static final String ARRANGE_TRANSFORMS = "arrange_transforms";
   static final String ADD_ACTION = "add_action";
   static final String DELETE_ACTION = "delete_action";
   static final String RENAME_ACTION = "rename_action";
   static final String CONFIGURE_ACTION = "configure_action";
   static final String REPLACE_ACTION = "replace_action";
   static final String MOVE_ACTION = "move_action";
+  static final String ARRANGE_ACTIONS = "arrange_actions";
   static final String ADD_HOP = "add_hop";
   static final String DELETE_HOP = "delete_hop";
   static final String CHANGE_HOP = "change_hop";
@@ -59,6 +61,7 @@ final class McpEdits {
           CONFIGURE_TRANSFORM,
           REPLACE_TRANSFORM,
           MOVE_TRANSFORM,
+          ARRANGE_TRANSFORMS,
           ADD_HOP,
           DELETE_HOP,
           CHANGE_HOP,
@@ -72,12 +75,14 @@ final class McpEdits {
           CONFIGURE_ACTION,
           REPLACE_ACTION,
           MOVE_ACTION,
+          ARRANGE_ACTIONS,
           ADD_HOP,
           DELETE_HOP,
           CHANGE_HOP,
           ADD_NOTE);
 
   private static final String NAME = "name";
+  private static final String NAMES = "names";
   private static final String NEW_NAME = "newName";
   private static final String PLUGIN_ID = "pluginId";
   private static final String PROPERTIES = "properties";
@@ -126,6 +131,7 @@ final class McpEdits {
             case MOVE_TRANSFORM ->
                 new PipelineEdit.SetTransformLocation(
                     edit.text(NAME), edit.integer("x"), edit.integer("y"));
+            case ARRANGE_TRANSFORMS -> new PipelineEdit.ArrangeTransforms(edit.texts(NAMES));
             case ADD_HOP ->
                 new PipelineEdit.AddHop(edit.text(FROM), edit.text(TO), edit.bool(ENABLED, true));
             case DELETE_HOP -> new PipelineEdit.DeleteHop(edit.text(FROM), edit.text(TO));
@@ -164,6 +170,7 @@ final class McpEdits {
             case MOVE_ACTION ->
                 new WorkflowEdit.SetActionLocation(
                     edit.text(NAME), edit.integer("x"), edit.integer("y"));
+            case ARRANGE_ACTIONS -> new WorkflowEdit.ArrangeActions(edit.texts(NAMES));
             case ADD_HOP ->
                 new WorkflowEdit.AddHop(
                     edit.text(FROM),
@@ -283,6 +290,8 @@ final class McpEdits {
              "description": "add_%s: the plugin id, such as %s"},
            "x": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
            "y": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
+           "names": {"type": "array", "minItems": 1, "items": {"type": "string"},
+             "description": "arrange_%ss, optional: the %ss to arrange along their hops, as a block whose top-left corner is where theirs is now, so add new ones at a free place; without it, all of them, and any x and y will do for those the edits before it add"},
            "properties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array"]},
              "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"},
            %s"from": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop starts at"},
@@ -300,6 +309,8 @@ final class McpEdits {
             part,
             part,
             pipeline ? "Dummy or TableInput" : "SPECIAL (Start) or DUMMY",
+            part,
+            part,
             part,
             part,
             part,
@@ -373,6 +384,20 @@ final class McpEdits {
         throw error("'" + name + "' must be a text");
       }
       return text;
+    }
+
+    /** The texts of a list, or none when it is left out. */
+    List<String> texts(String name) {
+      Object value = fields.get(name);
+      if (value == null) {
+        return List.of();
+      }
+      if (!(value instanceof List<?> list)
+          || list.isEmpty()
+          || !list.stream().allMatch(String.class::isInstance)) {
+        throw error("'" + name + "' must be a list with at least one text");
+      }
+      return list.stream().map(String.class::cast).toList();
     }
 
     int integer(String name) {

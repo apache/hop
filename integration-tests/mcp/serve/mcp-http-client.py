@@ -254,7 +254,7 @@ def main():
         status, _, body = send("tools/list", bearer=reader, request_id=2)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
-                        "get_metadata_schema",
+                        "get_documentation", "get_metadata_schema",
                         "validate_file", "list_executions", "get_execution"],
               "a token with hop.read only gets the read tools: %s" % tools)
 
@@ -295,10 +295,10 @@ def main():
         status, _, body = send("tools/list", bearer=alice, request_id=5)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
-                        "get_metadata_schema",
+                        "get_documentation", "get_metadata_schema",
                         "validate_file", "list_executions", "get_execution",
                         "propose_pipeline_change", "propose_workflow_change",
-                        "propose_metadata_object", "get_proposal", "list_proposals",
+                        "propose_metadata_object", "get_proposal", "list_proposals", "compare_files",
                         "get_transform", "get_action", "search_files", "get_file",
                         "get_execution_log"],
               "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
@@ -340,7 +340,7 @@ def main():
         status, _, body = send("tools/list", bearer=carol, request_id=6)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["propose_pipeline_change", "propose_workflow_change",
-                        "propose_metadata_object", "get_proposal", "list_proposals",
+                        "propose_metadata_object", "get_proposal", "list_proposals", "compare_files",
                         "get_transform", "get_action", "search_files", "get_file",
                         "get_execution_log", "apply_proposal",
                         "reject_proposal"],

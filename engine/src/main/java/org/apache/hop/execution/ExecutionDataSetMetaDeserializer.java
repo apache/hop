@@ -30,6 +30,8 @@ import org.apache.hop.core.json.HopJson;
 
 public class ExecutionDataSetMetaDeserializer
     extends JsonDeserializer<Map<String, ExecutionDataSetMeta>> {
+  private static final ObjectMapper MAPPER = HopJson.newMapper();
+
   @Override
   public Map<String, ExecutionDataSetMeta> deserialize(
       JsonParser parser, DeserializationContext context) throws IOException {
@@ -39,11 +41,10 @@ public class ExecutionDataSetMetaDeserializer
     Map<String, Map<String, Object>> rawMap =
         (Map<String, Map<String, Object>>) deserializer.deserialize(parser, context);
     Map<String, ExecutionDataSetMeta> map = Collections.synchronizedMap(new HashMap<>());
-    ObjectMapper mapper = HopJson.newMapper();
     for (String key : rawMap.keySet()) {
       Map<String, Object> rawMetaMap = rawMap.get(key);
       ExecutionDataSetMeta setMeta =
-          mapper.readValue(mapper.writeValueAsString(rawMetaMap), ExecutionDataSetMeta.class);
+          MAPPER.readValue(MAPPER.writeValueAsString(rawMetaMap), ExecutionDataSetMeta.class);
       map.put(key, setMeta);
     }
     return map;

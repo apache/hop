@@ -45,6 +45,7 @@ import org.apache.hop.workflow.actions.dummy.ActionDummy;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddNote;
+import org.apache.hop.workflow.edit.WorkflowEdit.ArrangeActions;
 import org.apache.hop.workflow.edit.WorkflowEdit.ChangeHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.ConfigureAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.DeleteAction;
@@ -397,6 +398,46 @@ class WorkflowEditorTest {
     assertEquals("Nightly", workflowMeta.getNote(0).getNote());
     assertEquals(80, workflowMeta.getNote(0).getHeight());
     assertEquals(List.of("moved A", "added note +"), undo.records);
+  }
+
+  @Test
+  void arrangePutsTheActionsInTheOrderOfTheirHops() throws Exception {
+    WorkflowMeta workflowMeta = workflow("C", "A", "B");
+    hop(workflowMeta, "A", "B");
+    hop(workflowMeta, "B", "C");
+    Recorder undo = new Recorder();
+
+    WorkflowEditor.apply(workflowMeta, List.of(new ArrangeActions(List.of())), null, null, undo);
+
+    Point a = workflowMeta.findAction("A").getLocation();
+    Point b = workflowMeta.findAction("B").getLocation();
+    Point c = workflowMeta.findAction("C").getLocation();
+    assertTrue(a.x < b.x && b.x < c.x, a + " " + b + " " + c);
+    assertEquals(List.of(a.y, a.y), List.of(b.y, c.y));
+    assertEquals(List.of("moved C"), undo.records);
+    assertTrue(workflowMeta.hasChanged());
+  }
+
+  @Test
+  void arrangeCanLeaveTheOtherActionsWhereTheyAre() throws Exception {
+    WorkflowMeta workflowMeta = workflow("mine", "B", "A");
+    workflowMeta.findAction("B").setLocation(400, 304);
+    workflowMeta.findAction("A").setLocation(400, 304);
+    hop(workflowMeta, "mine", "A");
+    hop(workflowMeta, "A", "B");
+
+    WorkflowEditor.apply(
+        workflowMeta, List.of(new ArrangeActions(List.of("A", "B"))), null, null, null);
+
+    assertEquals(new Point(100, 100), workflowMeta.findAction("mine").getLocation());
+    assertEquals(new Point(400, 304), workflowMeta.findAction("A").getLocation());
+    Point b = workflowMeta.findAction("B").getLocation();
+    assertTrue(b.x > 400 && b.y == 304, b.toString());
+    assertEquals(
+        "Action not found: nope",
+        WorkflowEditor.check(workflowMeta, List.of(new ArrangeActions(List.of("A", "nope"))), null)
+            .get(0)
+            .message());
   }
 
   @Test

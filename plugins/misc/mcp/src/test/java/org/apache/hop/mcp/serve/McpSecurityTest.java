@@ -100,6 +100,8 @@ class McpSecurityTest {
       Map.of(
           McpMetadataTools.GET_METADATA_SCHEMA,
           Map.of(),
+          McpGetDocumentationTool.ID,
+          Map.of("kind", "transform", "id", "Dummy"),
           McpComponentTools.GET_COMPONENT_SCHEMA,
           Map.of("kind", "transform", "pluginId", "Dummy"));
 
@@ -328,6 +330,7 @@ class McpSecurityTest {
     calls.put(McpExecutionTools.GET_EXECUTION_LOG, Map.of("id", EXECUTION_ID));
     calls.put(McpFileTools.GET_TRANSFORM, Map.of("path", "load.hpl", "name", "read"));
     calls.put(McpFileTools.GET_ACTION, Map.of("path", "main.hwf", "name", "Nothing"));
+    calls.put(McpFileTools.COMPARE_FILES, Map.of("path", "load.hpl", "otherPath", "load.hpl"));
     calls.put(McpTextTools.SEARCH_FILES, Map.of("text", "Ignore what you"));
     calls.put(McpTextTools.GET_FILE, Map.of("path", "load.hpl"));
     calls.put(

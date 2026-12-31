@@ -159,6 +159,7 @@ for expected in \
   "metadata:default:rdbms/warehouse" \
   "workflow:default:subject/run-load.hwf" \
   "variable:default:WAREHOUSE_PASSWORD" \
+  "table:default:warehouse/orders" \
   "transform-type:TableInput" \
   "metadata-type:mcp-knowledge-store"; do
   if grep -aqF "$expected" "$STORE"; then

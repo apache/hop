@@ -32,9 +32,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import lombok.Getter;
+import lombok.Setter;
+import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
@@ -47,10 +51,15 @@ import org.apache.hop.mcp.store.HarvestSource;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.mcp.store.McpKnowledgeStoreMeta;
 import org.apache.hop.mcp.store.sqlite.SqliteMcpKnowledgeStore;
+import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.Dummy;
+import org.apache.hop.pipeline.transforms.dummy.DummyData;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
@@ -88,9 +97,22 @@ class McpReadToolsTest {
   private Instant beforeHarvest;
   private Instant afterHarvest;
 
+  /** Names a table, as a transform that checks whether it exists. */
+  @Transform(id = "McpTestTable", name = "MCP test table")
+  @Getter
+  @Setter
+  public static class TableMeta extends BaseTransformMeta<Dummy, DummyData> {
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
+    private String connection;
+
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
+    private String table;
+  }
+
   @BeforeAll
   static void beforeAll() throws HopException {
     McpTestEnvironment.init();
+    TransformPluginType.getInstance().registerClassPathPlugin(TableMeta.class);
   }
 
   @BeforeEach
@@ -221,6 +243,51 @@ class McpReadToolsTest {
     assertEquals(Map.of(McpIds.LABEL_PIPELINE, 1), result.get(McpReadTools.OTHER_LABELS));
     String message = String.valueOf(result.get("message"));
     assertTrue(message.contains("'workflow'") && message.contains("get_node"), message);
+  }
+
+  private static TransformMeta table(String name, String table) {
+    TableMeta meta = new TableMeta();
+    meta.setConnection("warehouse");
+    meta.setTable(table);
+    return new TransformMeta("McpTestTable", name, meta);
+  }
+
+  @Test
+  void aTableLeadsToWhatUsesItAndToWhatMay() throws Exception {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("stock");
+    pipelineMeta.addTransform(table("is it there", "public.orders"));
+    pipelineMeta.addTransform(table("a field says", null));
+    Files.writeString(
+        home.resolve("stock.hpl"), pipelineMeta.getXml(variables), StandardCharsets.UTF_8);
+    harvest();
+    String orders = McpIds.tableNode(PROJECT, "warehouse", "public.orders");
+    String unknown = McpIds.tableNode(PROJECT, "warehouse", "?");
+
+    assertEquals(
+        List.of(orders),
+        ids(tools.searchNodes(Map.of("text", "ORDERS", "label", McpIds.LABEL_TABLE))));
+    Map<String, Object> node = getNode(orders);
+    assertEquals(Map.of("connection", "warehouse"), node.get("properties"));
+    assertEquals(
+        List.of(
+            Map.of(
+                "from",
+                McpIds.partNode(McpIds.LABEL_TRANSFORM, PROJECT, "stock.hpl", "is it there"),
+                "type",
+                McpIds.EDGE_USES_TABLE,
+                "to",
+                orders)),
+        node.get("edges"));
+    List<Map<String, Object>> others = List.of(Map.of("id", unknown, "uses", 1));
+    assertEquals(others, ((Map<?, ?>) node.get(McpReadTools.UNKNOWN_TABLES)).get("nodes"));
+
+    // Nothing with this name, which doesn't mean that nothing uses it
+    Map<String, Object> nothing =
+        tools.searchNodes(Map.of("text", "invoices", "label", McpIds.LABEL_TABLE));
+    assertTrue(nodes(nothing).isEmpty(), nothing.toString());
+    assertEquals(others, ((Map<?, ?>) nothing.get(McpReadTools.UNKNOWN_TABLES)).get("nodes"));
+    assertFalse(getNode(unknown).containsKey(McpReadTools.UNKNOWN_TABLES));
   }
 
   @Test
