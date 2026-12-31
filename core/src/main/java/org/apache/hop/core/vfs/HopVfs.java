@@ -27,7 +27,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -979,16 +978,16 @@ public class HopVfs {
     if (source instanceof LocalFile && destination instanceof LocalFile) {
       try {
         Files.move(
-            Path.of(getFilename(source)),
-            Path.of(getFilename(destination)),
+            source.getPath(),
+            destination.getPath(),
             StandardCopyOption.REPLACE_EXISTING,
             StandardCopyOption.ATOMIC_MOVE);
         // VFS remembers what it knew of them
         source.refresh();
         destination.refresh();
         return;
-      } catch (IOException e) {
-        // Such as on Windows, when somebody has the destination open
+      } catch (IOException | IllegalArgumentException e) {
+        // Such as on Windows, when somebody has the destination open, or a name that is no path
       }
     }
     moveFile(source, destination);

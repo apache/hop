@@ -95,7 +95,9 @@ class HopVfsMoveFileTest {
   @Test
   @DisplayName("a file takes the place of another one, or of none")
   void replacesAFile() throws Exception {
-    for (String folder : List.of(tempDir.toString(), "xdev:///work")) {
+    // VFS writes a % as %25, and one with a [ gives no java.nio.file.Path
+    String local = tempDir.toString();
+    for (String folder : List.of(local, local + "/100%25", local + "/[old]", "xdev:///work")) {
       FileObject source = write(folder + "/sales.new", PAYLOAD);
       FileObject destination = write(folder + "/sales.csv", "as it was");
 
