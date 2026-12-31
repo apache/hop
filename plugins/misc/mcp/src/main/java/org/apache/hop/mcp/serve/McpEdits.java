@@ -49,6 +49,11 @@ final class McpEdits {
   static final String ADD_HOP = "add_hop";
   static final String DELETE_HOP = "delete_hop";
   static final String CHANGE_HOP = "change_hop";
+  static final String SET_ERROR_HANDLING = "set_error_handling";
+  static final String CONFIGURE_PIPELINE = "configure_pipeline";
+  static final String CONFIGURE_WORKFLOW = "configure_workflow";
+  static final String SET_PARAMETER = "set_parameter";
+  static final String DELETE_PARAMETER = "delete_parameter";
   static final String ADD_NOTE = "add_note";
 
   static final List<String> PIPELINE_OPS =
@@ -62,6 +67,10 @@ final class McpEdits {
           ADD_HOP,
           DELETE_HOP,
           CHANGE_HOP,
+          SET_ERROR_HANDLING,
+          CONFIGURE_PIPELINE,
+          SET_PARAMETER,
+          DELETE_PARAMETER,
           ADD_NOTE);
 
   static final List<String> WORKFLOW_OPS =
@@ -75,6 +84,9 @@ final class McpEdits {
           ADD_HOP,
           DELETE_HOP,
           CHANGE_HOP,
+          CONFIGURE_WORKFLOW,
+          SET_PARAMETER,
+          DELETE_PARAMETER,
           ADD_NOTE);
 
   private static final String NAME = "name";
@@ -86,6 +98,19 @@ final class McpEdits {
   private static final List<String> ORDER_SENSITIVE_OPS =
       List.of(ADD_TRANSFORM, ADD_ACTION, RENAME_TRANSFORM, RENAME_ACTION, ADD_HOP);
 
+  private static final String PIPELINE_PROPERTIES =
+      "Every transform also takes description, copies (how many run side by side), distribute"
+          + " (false copies every row to every hop) and partitioning.method and"
+          + " partitioning.schema_name: get_component_schema without pluginId tells more."
+          + " configure_pipeline: description, extended_description or pipeline_version."
+          + " set_error_handling, optional: max_errors, max_pct_errors and min_pct_rows, and the"
+          + " fields it adds, nr_valuename, codes_valuename, descriptions_valuename and"
+          + " fields_valuename";
+
+  private static final String WORKFLOW_PROPERTIES =
+      "Every action also takes parallel: true runs the actions after it side by side."
+          + " configure_workflow: description, extended_description or workflow_version";
+
   static final String DELETES_FIRST =
       "delete_hop edits are applied before the other edits of a batch";
 
@@ -95,6 +120,8 @@ final class McpEdits {
   private static final String EVALUATION = "evaluation";
   private static final String UNCONDITIONAL = "unconditional";
   private static final String TEXT = "text";
+  private static final String DEFAULT_VALUE = "defaultValue";
+  private static final String DESCRIPTION = "description";
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -132,6 +159,16 @@ final class McpEdits {
             case CHANGE_HOP ->
                 new PipelineEdit.ChangeHop(
                     edit.text(FROM), edit.text(TO), edit.requiredChange(ENABLED));
+            case SET_ERROR_HANDLING ->
+                new PipelineEdit.SetErrorHandling(
+                    edit.text(NAME), edit.text(TO), edit.properties(false));
+            case CONFIGURE_PIPELINE -> new PipelineEdit.ConfigurePipeline(edit.properties(true));
+            case SET_PARAMETER ->
+                new PipelineEdit.SetParameter(
+                    edit.text(NAME),
+                    edit.optionalText(DEFAULT_VALUE),
+                    edit.optionalText(DESCRIPTION));
+            case DELETE_PARAMETER -> new PipelineEdit.DeleteParameter(edit.text(NAME));
             default -> edit.addNote(PipelineEdit.AddNote::new);
           });
     }
@@ -183,6 +220,13 @@ final class McpEdits {
               yield new WorkflowEdit.ChangeHop(
                   edit.text(FROM), edit.text(TO), enabled, evaluation, unconditional);
             }
+            case CONFIGURE_WORKFLOW -> new WorkflowEdit.ConfigureWorkflow(edit.properties(true));
+            case SET_PARAMETER ->
+                new WorkflowEdit.SetParameter(
+                    edit.text(NAME),
+                    edit.optionalText(DEFAULT_VALUE),
+                    edit.optionalText(DESCRIPTION));
+            case DELETE_PARAMETER -> new WorkflowEdit.DeleteParameter(edit.text(NAME));
             default -> edit.addNote(WorkflowEdit.AddNote::new);
           });
     }
@@ -277,18 +321,20 @@ final class McpEdits {
           "properties": {
            "op": {"type": "string", "enum": %s},
            "name": {"type": "string",
-             "description": "The %s the edit is about; for add_%s the name of the new one"},
+             "description": "The %s the edit is about; for add_%s the name of the new one, for set_parameter and delete_parameter that of the parameter"},
            "newName": {"type": "string", "description": "rename_%s: the new name"},
            "pluginId": {"type": "string",
              "description": "add_%s: the plugin id, such as %s"},
            "x": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
            "y": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
            "properties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array"]},
-             "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"},
+             "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them). %s"},
            %s"from": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop starts at"},
-           "to": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop goes to"},
+           "to": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop goes to%s"},
            "enabled": {"type": "boolean", "description": "add_hop (true by default), change_hop"},
            %s"text": {"type": "string", "description": "add_note: the text of the note"},
+           "defaultValue": {"type": "string", "description": "set_parameter: the default value, used when the one who starts it gives none; without it, it stays as it is"},
+           "description": {"type": "string", "description": "set_parameter: what the parameter is for; without it, it stays as it is"},
            "width": {"type": "integer", "description": "add_note: optional width"},
            "height": {"type": "integer", "description": "add_note: optional height"}},
           "required": ["op"]}}
@@ -306,9 +352,14 @@ final class McpEdits {
             part,
             part,
             part,
+            pipeline ? PIPELINE_PROPERTIES : WORKFLOW_PROPERTIES,
             xmlField,
             part,
             part,
+            pipeline
+                ? "; set_error_handling: the transform that gets the rows 'name' fails on, over a hop"
+                    + " that is added when it isn't there"
+                : "",
             hopFields);
   }
 

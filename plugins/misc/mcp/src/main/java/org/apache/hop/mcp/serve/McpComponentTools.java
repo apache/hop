@@ -78,16 +78,18 @@ public final class McpComponentTools {
             + " properties these edits can't set, such as maps: change those with"
             + " replace_transform or replace_action. With xmlSchema true it also returns the XML"
             + " Schema of the plugin's transform or action element, as 'hop schema' writes it."
+            + " Without pluginId it returns the settings that every transform or action takes next"
+            + " to those of its plugin, such as how many copies of a transform run."
             + " list_nodes with label transform-type or action-type lists the plugin ids.",
         """
         {"type": "object",
          "properties": {
            "kind": {"type": "string", "enum": ["transform", "action"]},
            "pluginId": {"type": "string",
-             "description": "The id of the plugin, such as TableInput or SQL"},
+             "description": "The id of the plugin, such as TableInput or SQL; leave it out for the settings that every transform or action takes"},
            "xmlSchema": {"type": "boolean",
              "description": "true to return the XML Schema as well; false by default"}},
-         "required": ["kind", "pluginId"]}
+         "required": ["kind"]}
         """,
         McpTools.READ_ONLY,
         null,
@@ -96,7 +98,6 @@ public final class McpComponentTools {
 
   static Map<String, Object> getComponentSchema(Map<String, Object> arguments) throws HopException {
     String kind = McpTools.text(arguments, KIND).trim().toLowerCase(Locale.ROOT);
-    String pluginId = McpTools.text(arguments, PLUGIN_ID).trim();
     boolean transform;
     if (TRANSFORM.equals(kind)) {
       transform = true;
@@ -105,6 +106,10 @@ public final class McpComponentTools {
     } else {
       throw new IllegalArgumentException("'kind' is transform or action, not '" + kind + "'");
     }
+    if (arguments.get(PLUGIN_ID) == null) {
+      return settings(kind, transform);
+    }
+    String pluginId = McpTools.text(arguments, PLUGIN_ID).trim();
     Class<? extends IPluginType> pluginType =
         transform ? TransformPluginType.class : ActionPluginType.class;
     IPlugin plugin = PluginRegistry.getInstance().getPlugin(pluginType, pluginId);
@@ -155,6 +160,19 @@ public final class McpComponentTools {
           HopXmlSchemas.toXml(
               transform ? HopXmlSchemas.transform(pluginId) : HopXmlSchemas.action(pluginId)));
     }
+    return result;
+  }
+
+  /** The settings that every transform or action takes next to those of its plugin. */
+  private static Map<String, Object> settings(String kind, boolean transform) {
+    List<Map<String, Object>> properties = new ArrayList<>();
+    for (Settable settable :
+        transform ? PipelineEditor.transformSettings() : WorkflowEditor.actionSettings()) {
+      properties.add(property(settable));
+    }
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put(KIND, kind);
+    result.put("properties", properties);
     return result;
   }
 

@@ -86,14 +86,14 @@
         },
         "pluginId" : {
           "type" : "string",
-          "description" : "The id of the plugin, such as TableInput or SQL"
+          "description" : "The id of the plugin, such as TableInput or SQL; leave it out for the settings that every transform or action takes"
         },
         "xmlSchema" : {
           "type" : "boolean",
           "description" : "true to return the XML Schema as well; false by default"
         }
       },
-      "required" : [ "kind", "pluginId" ]
+      "required" : [ "kind" ]
     },
     "annotations" : {
       "readOnlyHint" : true,
@@ -225,11 +225,11 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "add_hop", "delete_hop", "change_hop", "add_note" ]
+                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "add_hop", "delete_hop", "change_hop", "set_error_handling", "configure_pipeline", "set_parameter", "delete_parameter", "add_note" ]
               },
               "name" : {
                 "type" : "string",
-                "description" : "The transform the edit is about; for add_transform the name of the new one"
+                "description" : "The transform the edit is about; for add_transform the name of the new one, for set_parameter and delete_parameter that of the parameter"
               },
               "newName" : {
                 "type" : "string",
@@ -252,7 +252,7 @@
                 "additionalProperties" : {
                   "type" : [ "string", "number", "boolean", "array" ]
                 },
-                "description" : "add_transform, configure_transform: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"
+                "description" : "add_transform, configure_transform: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them). Every transform also takes description, copies (how many run side by side), distribute (false copies every row to every hop) and partitioning.method and partitioning.schema_name: get_component_schema without pluginId tells more. configure_pipeline: description, extended_description or pipeline_version. set_error_handling, optional: max_errors, max_pct_errors and min_pct_rows, and the fields it adds, nr_valuename, codes_valuename, descriptions_valuename and fields_valuename"
               },
               "transformXml" : {
                 "type" : "string",
@@ -264,7 +264,7 @@
               },
               "to" : {
                 "type" : "string",
-                "description" : "add_hop, delete_hop, change_hop: the transform the hop goes to"
+                "description" : "add_hop, delete_hop, change_hop: the transform the hop goes to; set_error_handling: the transform that gets the rows 'name' fails on, over a hop that is added when it isn't there"
               },
               "enabled" : {
                 "type" : "boolean",
@@ -273,6 +273,14 @@
               "text" : {
                 "type" : "string",
                 "description" : "add_note: the text of the note"
+              },
+              "defaultValue" : {
+                "type" : "string",
+                "description" : "set_parameter: the default value, used when the one who starts it gives none; without it, it stays as it is"
+              },
+              "description" : {
+                "type" : "string",
+                "description" : "set_parameter: what the parameter is for; without it, it stays as it is"
               },
               "width" : {
                 "type" : "integer",
@@ -317,11 +325,11 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "add_hop", "delete_hop", "change_hop", "add_note" ]
+                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "add_hop", "delete_hop", "change_hop", "configure_workflow", "set_parameter", "delete_parameter", "add_note" ]
               },
               "name" : {
                 "type" : "string",
-                "description" : "The action the edit is about; for add_action the name of the new one"
+                "description" : "The action the edit is about; for add_action the name of the new one, for set_parameter and delete_parameter that of the parameter"
               },
               "newName" : {
                 "type" : "string",
@@ -344,7 +352,7 @@
                 "additionalProperties" : {
                   "type" : [ "string", "number", "boolean", "array" ]
                 },
-                "description" : "add_action, configure_action: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"
+                "description" : "add_action, configure_action: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them). Every action also takes parallel: true runs the actions after it side by side. configure_workflow: description, extended_description or workflow_version"
               },
               "actionXml" : {
                 "type" : "string",
@@ -373,6 +381,14 @@
               "text" : {
                 "type" : "string",
                 "description" : "add_note: the text of the note"
+              },
+              "defaultValue" : {
+                "type" : "string",
+                "description" : "set_parameter: the default value, used when the one who starts it gives none; without it, it stays as it is"
+              },
+              "description" : {
+                "type" : "string",
+                "description" : "set_parameter: what the parameter is for; without it, it stays as it is"
               },
               "width" : {
                 "type" : "integer",

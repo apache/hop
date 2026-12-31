@@ -22,7 +22,8 @@ import java.util.Map;
 /**
  * One change to a workflow, as {@link WorkflowEditor} checks and applies it. Actions are named by
  * their name in the workflow; properties by their {@code HopMetadataProperty} key, dotted for a
- * nested one.
+ * nested one. The properties of an action are those of its plugin, and the settings every action
+ * has: see {@link WorkflowEditor#actionSettings()}.
  */
 public sealed interface WorkflowEdit {
 
@@ -87,6 +88,24 @@ public sealed interface WorkflowEdit {
   record ChangeHop(
       String from, String to, Boolean enabled, Boolean evaluation, Boolean unconditional)
       implements WorkflowEdit {}
+
+  /**
+   * Set properties of the workflow itself, such as its description: see {@link
+   * WorkflowEditor#workflowSettings()}.
+   */
+  record ConfigureWorkflow(Map<String, String> properties) implements WorkflowEdit {}
+
+  /**
+   * Set a parameter of the workflow, which is added when it isn't there.
+   *
+   * @param defaultValue its default value; null leaves it as it is
+   * @param description what it is for; null leaves it as it is
+   */
+  record SetParameter(String name, String defaultValue, String description)
+      implements WorkflowEdit {}
+
+  /** Delete a parameter of the workflow. */
+  record DeleteParameter(String name) implements WorkflowEdit {}
 
   /**
    * Add a note to the canvas.

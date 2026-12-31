@@ -52,6 +52,11 @@ class McpEditsTest {
                  {"op": "add_hop", "from": "c", "to": "d"},
                  {"op": "delete_hop", "from": "c", "to": "d"},
                  {"op": "change_hop", "from": "c", "to": "d", "enabled": false},
+                 {"op": "set_error_handling", "name": "c", "to": "e", "properties": {"max_errors": 9}},
+                 {"op": "set_error_handling", "name": "c", "to": "e"},
+                 {"op": "configure_pipeline", "properties": {"description": "p"}},
+                 {"op": "set_parameter", "name": "P", "defaultValue": "1", "description": "q"},
+                 {"op": "delete_parameter", "name": "P"},
                  {"op": "add_note", "text": "n", "x": 5, "y": 6, "width": 7}]
                 """));
 
@@ -67,6 +72,11 @@ class McpEditsTest {
             new PipelineEdit.AddHop("c", "d", true),
             new PipelineEdit.DeleteHop("c", "d"),
             new PipelineEdit.ChangeHop("c", "d", false),
+            new PipelineEdit.SetErrorHandling("c", "e", Map.of("max_errors", "9")),
+            new PipelineEdit.SetErrorHandling("c", "e", null),
+            new PipelineEdit.ConfigurePipeline(Map.of("description", "p")),
+            new PipelineEdit.SetParameter("P", "1", "q"),
+            new PipelineEdit.DeleteParameter("P"),
             new PipelineEdit.AddNote("n", 5, 6, 7, null)),
         edits);
   }
@@ -87,6 +97,9 @@ class McpEditsTest {
                  {"op": "add_hop", "from": "c", "to": "e", "evaluation": false},
                  {"op": "delete_hop", "from": "c", "to": "d"},
                  {"op": "change_hop", "from": "c", "to": "d", "unconditional": true},
+                 {"op": "configure_workflow", "properties": {"description": "w"}},
+                 {"op": "set_parameter", "name": "P"},
+                 {"op": "delete_parameter", "name": "P"},
                  {"op": "add_note", "text": "n", "x": 5, "y": 6}]
                 """));
 
@@ -102,6 +115,9 @@ class McpEditsTest {
             new WorkflowEdit.AddHop("c", "e", true, false, false),
             new WorkflowEdit.DeleteHop("c", "d"),
             new WorkflowEdit.ChangeHop("c", "d", null, null, true),
+            new WorkflowEdit.ConfigureWorkflow(Map.of("description", "w")),
+            new WorkflowEdit.SetParameter("P", null, null),
+            new WorkflowEdit.DeleteParameter("P"),
             new WorkflowEdit.AddNote("n", 5, 6, null, null)),
         edits);
   }
@@ -192,6 +208,14 @@ class McpEditsTest {
         "[{\"op\": \"add_transform\", \"name\": \"a\", \"pluginId\": \"Dummy\", \"x\": 1, \"y\": 1}]",
         "unknown operation",
         false);
+    assertRefused("[{\"op\": \"set_error_handling\", \"name\": \"a\"}]", "'to' is required", true);
+    assertRefused("[{\"op\": \"set_error_handling\"}]", "unknown operation", false);
+    assertRefused("[{\"op\": \"configure_pipeline\"}]", "'properties' is required", true);
+    assertRefused("[{\"op\": \"set_parameter\"}]", "'name' is required", false);
+    assertRefused(
+        "[{\"op\": \"set_parameter\", \"name\": \"P\", \"defaultValue\": 1}]",
+        "'defaultValue' must be a text",
+        true);
   }
 
   @Test

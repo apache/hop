@@ -272,7 +272,52 @@ class McpComponentToolsTest {
     assertThrows(IllegalArgumentException.class, () -> schema("database", "SQLITE"));
     assertThrows(
         IllegalArgumentException.class,
-        () -> McpComponentTools.getComponentSchema(Map.of("kind", "transform")));
+        () -> McpComponentTools.getComponentSchema(Map.of("pluginId", "Dummy")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> McpComponentTools.getComponentSchema(Map.of("kind", "pipeline")));
+  }
+
+  @Test
+  void withoutAPluginTheSettingsOfEveryTransformOrActionAreListed() throws Exception {
+    MemoryMetadataProvider metadataProvider = new MemoryMetadataProvider();
+    for (String kind : List.of("transform", "action")) {
+      Map<String, Object> result = McpComponentTools.getComponentSchema(Map.of("kind", kind));
+      assertEquals(List.of("kind", "properties"), List.copyOf(result.keySet()));
+      for (Object item : (List<?>) result.get("properties")) {
+        Map<?, ?> property = (Map<?, ?>) item;
+        assertTrue(property.get("description").toString().contains(" "), property::toString);
+      }
+    }
+    Map<String, Object> transform =
+        McpComponentTools.getComponentSchema(Map.of("kind", "transform"));
+    List<?> settings = (List<?>) transform.get("properties");
+    List<String> keys = settings.stream().map(s -> ((Map<?, ?>) s).get("key").toString()).toList();
+    assertTrue(
+        keys.containsAll(List.of("copies", "distribute", "partitioning.method")), keys::toString);
+    // Those that need no partition schema are set as they are listed, on any transform
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    PipelineEditor.apply(
+        pipelineMeta,
+        McpEdits.pipelineEdits(
+            List.of(
+                Map.of(
+                    "op",
+                    "add_transform",
+                    "name",
+                    "a",
+                    "pluginId",
+                    "Dummy",
+                    "x",
+                    1,
+                    "y",
+                    2,
+                    "properties",
+                    Map.of("copies", 2, "distribute", false, "description", "Does nothing")))),
+        metadataProvider);
+    assertEquals("2", pipelineMeta.findTransform("a").getCopiesString());
+    assertFalse(pipelineMeta.findTransform("a").isDistributes());
+    assertEquals("Does nothing", pipelineMeta.findTransform("a").getDescription());
   }
 
   /**

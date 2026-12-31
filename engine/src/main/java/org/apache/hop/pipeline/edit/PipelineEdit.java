@@ -22,7 +22,8 @@ import java.util.Map;
 /**
  * One change to a pipeline, as {@link PipelineEditor} checks and applies it. Transforms are named
  * by their name in the pipeline; properties by their {@code HopMetadataProperty} key, dotted for a
- * nested one ({@code file.name}).
+ * nested one ({@code file.name}). The properties of a transform are those of its plugin, and the
+ * settings every transform has: see {@link PipelineEditor#transformSettings()}.
  */
 public sealed interface PipelineEdit {
 
@@ -67,7 +68,9 @@ public sealed interface PipelineEdit {
   /** Add a hop. */
   record AddHop(String from, String to, boolean enabled) implements PipelineEdit {}
 
-  /** Delete the hop from one transform to another. */
+  /**
+   * Delete the hop from one transform to another, with the error handling that sends rows over it.
+   */
   record DeleteHop(String from, String to) implements PipelineEdit {}
 
   /**
@@ -76,6 +79,36 @@ public sealed interface PipelineEdit {
    * @param enabled whether the hop is enabled; null leaves it as it is
    */
   record ChangeHop(String from, String to, Boolean enabled) implements PipelineEdit {}
+
+  /**
+   * Send the rows a transform fails on to another transform, instead of stopping the pipeline. The
+   * hop to it is added when it isn't there, and enabled. A transform has one such hop: the one to
+   * another transform is deleted.
+   *
+   * @param target the transform the rows go to
+   * @param properties optional: settings by the key they have in the file, such as {@code
+   *     max_errors}: see {@link PipelineEditor#errorHandlingSettings()}
+   */
+  record SetErrorHandling(String name, String target, Map<String, String> properties)
+      implements PipelineEdit {}
+
+  /**
+   * Set properties of the pipeline itself, such as its description: see {@link
+   * PipelineEditor#pipelineSettings()}.
+   */
+  record ConfigurePipeline(Map<String, String> properties) implements PipelineEdit {}
+
+  /**
+   * Set a parameter of the pipeline, which is added when it isn't there.
+   *
+   * @param defaultValue its default value; null leaves it as it is
+   * @param description what it is for; null leaves it as it is
+   */
+  record SetParameter(String name, String defaultValue, String description)
+      implements PipelineEdit {}
+
+  /** Delete a parameter of the pipeline. */
+  record DeleteParameter(String name) implements PipelineEdit {}
 
   /**
    * Add a note to the canvas.

@@ -19,14 +19,20 @@ package org.apache.hop.workflow.edit;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.apache.hop.core.NotePadMeta;
 import org.apache.hop.core.edit.EditCheck;
 import org.apache.hop.core.edit.EditUndoRecorder;
 import org.apache.hop.core.edit.IEditUndoListener;
+import org.apache.hop.core.edit.MetadataPropertyKeys.Settable;
 import org.apache.hop.core.edit.MetadataPropertySetter;
+import org.apache.hop.core.edit.ParameterDefinitions;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.plugins.ActionPluginType;
@@ -36,6 +42,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.workflow.WorkflowHopMeta;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -46,11 +53,14 @@ import org.apache.hop.workflow.edit.WorkflowEdit.AddHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddNote;
 import org.apache.hop.workflow.edit.WorkflowEdit.ChangeHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.ConfigureAction;
+import org.apache.hop.workflow.edit.WorkflowEdit.ConfigureWorkflow;
 import org.apache.hop.workflow.edit.WorkflowEdit.DeleteAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.DeleteHop;
+import org.apache.hop.workflow.edit.WorkflowEdit.DeleteParameter;
 import org.apache.hop.workflow.edit.WorkflowEdit.RenameAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.ReplaceAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.SetActionLocation;
+import org.apache.hop.workflow.edit.WorkflowEdit.SetParameter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
@@ -65,7 +75,41 @@ public final class WorkflowEditor {
 
   private static final Class<?> PKG = WorkflowEditor.class;
 
+  /** Whether the actions after an action run side by side: its key in the action element. */
+  private static final String PARALLEL = "parallel";
+
+  /** The properties of a workflow that an edit sets: Hop keeps the others, such as the dates. */
+  private static final List<String> WORKFLOW_KEYS =
+      List.of("description", "extended_description", "workflow_version");
+
   private WorkflowEditor() {}
+
+  // ---------------------------------------------------------------------------------------------
+  // Settings
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * The settings every action has next to the properties of its plugin: {@link AddAction} and
+   * {@link ConfigureAction} set them with those properties.
+   */
+  public static List<Settable> actionSettings() {
+    return List.of(
+        new Settable(
+            PARALLEL,
+            boolean.class,
+            false,
+            null,
+            null,
+            null,
+            message("WorkflowEditor.Setting." + PARALLEL),
+            null,
+            HopMetadataPropertyType.NONE));
+  }
+
+  /** The properties {@link ConfigureWorkflow} sets. */
+  public static List<Settable> workflowSettings() {
+    return WORKFLOW_KEYS.stream().map(key -> new Settable(key, String.class, false)).toList();
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Check
@@ -115,6 +159,9 @@ public final class WorkflowEditor {
       case AddHop add -> checkAddHop(state, add);
       case DeleteHop delete -> checkDeleteHop(state, delete);
       case ChangeHop change -> checkExistingHop(state, change.from(), change.to());
+      case ConfigureWorkflow configure -> checkConfigureWorkflow(configure);
+      case SetParameter set -> checkSetParameter(state, set);
+      case DeleteParameter delete -> checkDeleteParameter(state, delete);
       case AddNote note ->
           Utils.isEmpty(note.text())
               ? EditCheck.blocked(message("WorkflowEditor.NoteTextRequired"))
@@ -212,9 +259,10 @@ public final class WorkflowEditor {
     }
     List<String> notSet;
     try {
-      notSet = MetadataPropertySetter.set(actionMeta.getAction(), properties, provider);
+      notSet = setAll(actionMeta, properties, provider);
     } catch (HopException e) {
-      return EditCheck.blocked(message("WorkflowEditor.CannotSetProperties", e.getMessage()));
+      String reason = e.getMessage() == null ? "" : e.getMessage().trim();
+      return EditCheck.blocked(message("WorkflowEditor.CannotSetProperties", reason));
     }
     if (notSet.isEmpty()) {
       return EditCheck.ok();
@@ -224,6 +272,37 @@ public final class WorkflowEditor {
           message("WorkflowEditor.NoPropertySet", name, String.join(", ", notSet)));
     }
     return EditCheck.warning(message("WorkflowEditor.PropertiesNotSet", String.join(", ", notSet)));
+  }
+
+  private static EditCheck checkConfigureWorkflow(ConfigureWorkflow configure) {
+    List<String> keys = MetadataPropertySetter.keysWithValue(configure.properties());
+    if (keys.isEmpty()) {
+      return EditCheck.blocked(message("WorkflowEditor.NoProperties"));
+    }
+    List<String> unknown = keys.stream().filter(key -> !isWorkflowKey(key)).toList();
+    if (unknown.size() == keys.size()) {
+      return EditCheck.blocked(noSettingSet(unknown));
+    }
+    return unknown.isEmpty()
+        ? EditCheck.ok()
+        : EditCheck.warning(message("WorkflowEditor.PropertiesNotSet", String.join(", ", unknown)));
+  }
+
+  private static EditCheck checkSetParameter(BatchState state, SetParameter set) {
+    if (Utils.isEmpty(trim(set.name()))) {
+      return EditCheck.blocked(message("WorkflowEditor.ParameterNameRequired"));
+    }
+    state.parameters.add(trim(set.name()));
+    return EditCheck.ok();
+  }
+
+  private static EditCheck checkDeleteParameter(BatchState state, DeleteParameter delete) {
+    if (Utils.isEmpty(trim(delete.name()))) {
+      return EditCheck.blocked(message("WorkflowEditor.ParameterNameRequired"));
+    }
+    return state.parameters.remove(trim(delete.name()))
+        ? EditCheck.ok()
+        : EditCheck.blocked(message("WorkflowEditor.ParameterNotFound", delete.name()));
   }
 
   private static EditCheck checkExisting(BatchState state, String name) {
@@ -531,6 +610,9 @@ public final class WorkflowEditor {
       case AddHop add -> addHop(workflowMeta, add, undo);
       case DeleteHop delete -> deleteHop(workflowMeta, delete, undo);
       case ChangeHop change -> changeHop(workflowMeta, change, undo);
+      case ConfigureWorkflow configure -> configureWorkflow(workflowMeta, configure, undo);
+      case SetParameter set -> setParameter(workflowMeta, set, undo);
+      case DeleteParameter delete -> deleteParameter(workflowMeta, delete, undo);
       case AddNote note -> addNote(workflowMeta, note, undo);
       case null -> throw new HopException(message("WorkflowEditor.NoEdit"));
     }
@@ -556,7 +638,7 @@ public final class WorkflowEditor {
       actionMeta = newActionMeta(add.pluginId(), trim(add.name()));
     }
     if (actionMeta.getAction() != null) {
-      setProperties(actionMeta.getAction(), add.name(), add.properties(), provider);
+      setProperties(actionMeta, add.properties(), provider);
     }
     actionMeta.setLocation(new Point(add.x(), add.y()));
     workflowMeta.addAction(actionMeta);
@@ -577,7 +659,7 @@ public final class WorkflowEditor {
       throw new HopException(message("WorkflowEditor.NoProperties"));
     }
     ActionMeta before = (ActionMeta) existing.clone();
-    setProperties(existing.getAction(), existing.getName(), configure.properties(), provider);
+    setProperties(existing, configure.properties(), provider);
     undo.changed(
         new ActionMeta[] {before},
         new ActionMeta[] {existing},
@@ -720,17 +802,104 @@ public final class WorkflowEditor {
    * and none of them can be set, the edit fails.
    */
   private static void setProperties(
-      Object action, String name, Map<String, String> properties, IHopMetadataProvider provider)
+      ActionMeta action, Map<String, String> properties, IHopMetadataProvider provider)
       throws HopException {
     List<String> keys = MetadataPropertySetter.keysWithValue(properties);
     if (keys.isEmpty()) {
       return;
     }
-    List<String> notSet = MetadataPropertySetter.set(action, properties, provider);
+    List<String> notSet = setAll(action, properties, provider);
     if (notSet.size() == keys.size()) {
       throw new HopException(
-          message("WorkflowEditor.NoPropertySet", name, String.join(", ", notSet)));
+          message("WorkflowEditor.NoPropertySet", action.getName(), String.join(", ", notSet)));
     }
+  }
+
+  /**
+   * Set the properties of the plugin of an action, and with the keys it doesn't have the settings
+   * every action has. Returns the keys that were not set.
+   */
+  private static List<String> setAll(
+      ActionMeta action, Map<String, String> properties, IHopMetadataProvider provider)
+      throws HopException {
+    List<String> notSet = new ArrayList<>();
+    for (String key : MetadataPropertySetter.set(action.getAction(), properties, provider)) {
+      if (PARALLEL.equalsIgnoreCase(key.trim())) {
+        action.setLaunchingInParallel(bool(key, properties.get(key)));
+      } else {
+        notSet.add(key);
+      }
+    }
+    return notSet;
+  }
+
+  private static boolean bool(String key, String value) throws HopException {
+    return switch (value.trim().toLowerCase(Locale.ROOT)) {
+      case "true", "y", "yes", "1" -> true;
+      case "false", "n", "no", "0" -> false;
+      default -> throw new HopException(message("WorkflowEditor.BadBoolean", key, value));
+    };
+  }
+
+  private static boolean isWorkflowKey(String key) {
+    return WORKFLOW_KEYS.stream().anyMatch(key.trim()::equalsIgnoreCase);
+  }
+
+  private static String noSettingSet(List<String> keys) {
+    return message(
+        "WorkflowEditor.NoSettingSet", String.join(", ", keys), String.join(", ", WORKFLOW_KEYS));
+  }
+
+  private static void configureWorkflow(
+      WorkflowMeta workflowMeta, ConfigureWorkflow configure, EditUndoRecorder undo)
+      throws HopException {
+    List<String> keys = MetadataPropertySetter.keysWithValue(configure.properties());
+    if (keys.isEmpty()) {
+      throw new HopException(message("WorkflowEditor.NoProperties"));
+    }
+    Map<String, String> known = new LinkedHashMap<>();
+    for (String key : keys) {
+      if (isWorkflowKey(key)) {
+        known.put(key.trim().toLowerCase(Locale.ROOT), configure.properties().get(key));
+      }
+    }
+    if (known.isEmpty()) {
+      throw new HopException(noSettingSet(keys));
+    }
+    if (known.containsKey("description")) {
+      workflowMeta.setDescription(known.get("description"));
+    }
+    if (known.containsKey("extended_description")) {
+      workflowMeta.setExtendedDescription(known.get("extended_description"));
+    }
+    if (known.containsKey("workflow_version")) {
+      workflowMeta.setWorkflowVersion(known.get("workflow_version"));
+    }
+    workflowChanged(workflowMeta, undo);
+  }
+
+  private static void setParameter(
+      WorkflowMeta workflowMeta, SetParameter set, EditUndoRecorder undo) throws HopException {
+    if (Utils.isEmpty(trim(set.name()))) {
+      throw new HopException(message("WorkflowEditor.ParameterNameRequired"));
+    }
+    ParameterDefinitions.set(workflowMeta, trim(set.name()), set.defaultValue(), set.description());
+    workflowChanged(workflowMeta, undo);
+  }
+
+  private static void deleteParameter(
+      WorkflowMeta workflowMeta, DeleteParameter delete, EditUndoRecorder undo)
+      throws HopException {
+    if (!ParameterDefinitions.delete(workflowMeta, trim(delete.name()))) {
+      throw new HopException(message("WorkflowEditor.ParameterNotFound", delete.name()));
+    }
+    workflowChanged(workflowMeta, undo);
+  }
+
+  /** The workflow itself changed, none of its actions or hops. */
+  private static void workflowChanged(WorkflowMeta workflowMeta, EditUndoRecorder undo) {
+    undo.changed(new Object[0], new Object[0], new int[0]);
+    workflowMeta.setChanged();
   }
 
   private static ActionMeta requireAction(WorkflowMeta workflowMeta, String name)
@@ -820,8 +989,12 @@ public final class WorkflowEditor {
     /** The hops, as from and to names. */
     private final List<String[]> hops = new ArrayList<>();
 
+    /** The names of the parameters, which are case-sensitive. */
+    private final Set<String> parameters = new TreeSet<>();
+
     static BatchState of(WorkflowMeta workflowMeta) {
       BatchState state = new BatchState();
+      state.parameters.addAll(Arrays.asList(workflowMeta.listParameters()));
       for (ActionMeta action : workflowMeta.getActions()) {
         if (action.getName() != null) {
           state.actions.putIfAbsent(

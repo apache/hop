@@ -460,6 +460,24 @@ A plugin without keys gets a `note` that says so.
 The keys are found as the edits set them, on a new transform or action of the plugin, so every key the tool lists is one the edits set, given a value the plugin takes: some plugins only take certain texts, such as `csv` or `json` for the `data_type` of Snowflake bulk loader.
 A key whose value the plugin doesn't take, and one the file of the transform or action doesn't hold, is reported as not set.
 
+==== Settings of every transform or action
+
+Next to the properties of its plugin, every transform and action has settings of its own.
+`configure_transform`, `configure_action` and the `properties` of `add_transform` and `add_action` set them too, and `get_component_schema` without a `pluginId` lists them.
+
+[options="header"]
+|===
+|Key|What it is
+|`description`|What the transform or action is for
+|`copies`|For a transform: how many copies run side by side, each with part of the rows. A whole number, or a variable.
+|`distribute`|For a transform with more than one hop out: `true`, the default, hands the rows out in turn, `false` copies every row to every hop.
+|`partitioning.method`|For a transform: how its rows are divided over xref:pipeline/partitioning.adoc[partitions]. `none`, `Mirror`, or the id of a partitioning plugin, such as `ModPartitioner`.
+|`partitioning.schema_name`|The partition schema to use, needed with a method other than `none`. The other `partitioning.` keys, such as `partitioning.field_name`, are properties of a partitioning plugin.
+|`parallel`|For an action: `true` runs the actions after it side by side.
+|===
+
+==== XML Schema of a plugin
+
 With `xmlSchema` true, the result also holds the XML Schema of the plugin's `transform` or `action` element, as xref:hop-tools/hop-schema.adoc[`hop schema`] writes it.
 `list_nodes` with the label `transform-type` or `action-type` lists the plugin ids.
 
@@ -475,12 +493,16 @@ Nothing is written to the project until the proposal is applied, see <<_applying
 |`add_transform`, `add_action`|`name`, `pluginId`, `x`, `y`, optional `properties`; optionally the settings of a `transformXml` or `actionXml` of the same plugin, such as `get_transform` or `get_action` returns, with the `properties` set on top
 |`delete_transform`, `delete_action`|`name`
 |`rename_transform`, `rename_action`|`name`, `newName`
-|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`, and an array for a list; `get_component_schema` lists them
+|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`, and an array for a list; `get_component_schema` lists them. See also <<_settings_of_every_transform_or_action>>
 |`replace_transform`, `replace_action`|`name`, `transformXml` or `actionXml`
 |`move_transform`, `move_action`|`name`, `x`, `y`
 |`add_hop`|`from`, `to`, optional `enabled` (true by default); for a workflow also `evaluation` (true by default) and `unconditional` (false by default)
 |`delete_hop`|`from`, `to`
 |`change_hop`|`from`, `to`, and what changes: `enabled`, or for a workflow `evaluation` and `unconditional`
+|`set_error_handling`|For a pipeline: `name`, `to` and optional `properties`. The rows that the transform `name` fails on go to the transform `to`. See <<_error_handling>>
+|`configure_pipeline`, `configure_workflow`|`properties`: `description`, `extended_description`, and `pipeline_version` or `workflow_version`. For a pipeline also `capture_transform_performance`, `transform_performance_capturing_delay` and `transform_performance_capturing_size_limit`
+|`set_parameter`|`name`, optional `defaultValue` and `description`: adds a parameter, or changes what is given of one that is there
+|`delete_parameter`|`name`
 |`add_note`|`text`, `x`, `y`, optional `width` and `height`
 |===
 
@@ -501,6 +523,28 @@ A proposal of a change to a file that the edits don't change is refused, and so 
 
 The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
 They are gone once the server stops.
+
+==== Error handling
+
+`set_error_handling` sends the rows a transform can't process to another transform, instead of stopping the pipeline, as the error hop of Hop GUI does.
+It adds the hop to that transform, or enables the one that is there:
+
+[source,json]
+----
+[
+  { "op": "add_transform", "name": "Rejected orders", "pluginId": "WriteToLog", "x": 500, "y": 250 },
+  { "op": "set_error_handling", "name": "Write orders", "to": "Rejected orders",
+    "properties": { "max_errors": "1000" } }
+]
+----
+
+The `properties` are those of the error handling in the file: `max_errors`, `max_pct_errors` and `min_pct_rows`, which say when to stop after all, and the names of the fields it adds to a row: `nr_valuename`, `codes_valuename`, `descriptions_valuename` and `fields_valuename`.
+Without any of those names, the number, the code and the description of the error are added, with the names Hop GUI gives them.
+
+A transform sends them to one other transform.
+Given another one, the hop to the first is deleted and a warning says so: that hop would get the rows that didn't fail.
+To stop sending them, delete the hop with `delete_hop`.
+A transform that can't handle errors, or not with the settings it has, is refused.
 
 === Reading a transform or action
 
