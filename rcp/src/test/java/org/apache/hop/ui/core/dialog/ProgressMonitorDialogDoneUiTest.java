@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.InvocationTargetException;
+import org.apache.hop.core.IRunnableWithProgress;
 import org.apache.hop.ui.testing.SwtBotTestBase;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +36,9 @@ class ProgressMonitorDialogDoneUiTest extends SwtBotTestBase {
 
   /** Long enough for the event loop to see the shell disposed before the work has failed. */
   private static final long FAILURE_DELAY_MS = 300;
+
+  /** Far beyond the time the work takes: past it, run() is stuck. */
+  private static final int TIMEOUT_MS = 60_000;
 
   private Shell shell;
 
@@ -58,14 +62,12 @@ class ProgressMonitorDialogDoneUiTest extends SwtBotTestBase {
         assertThrows(
             InvocationTargetException.class,
             () ->
-                new ProgressMonitorDialog(shell)
-                    .run(
-                        false,
-                        monitor -> {
-                          monitor.done();
-                          Thread.sleep(FAILURE_DELAY_MS);
-                          throw failure;
-                        }));
+                runWithin(
+                    monitor -> {
+                      monitor.done();
+                      Thread.sleep(FAILURE_DELAY_MS);
+                      throw failure;
+                    }));
 
     assertSame(failure, thrown);
   }
@@ -78,14 +80,12 @@ class ProgressMonitorDialogDoneUiTest extends SwtBotTestBase {
         assertThrows(
             InvocationTargetException.class,
             () ->
-                new ProgressMonitorDialog(shell)
-                    .run(
-                        false,
-                        monitor -> {
-                          monitor.done();
-                          Thread.sleep(FAILURE_DELAY_MS);
-                          throw failure;
-                        }));
+                runWithin(
+                    monitor -> {
+                      monitor.done();
+                      Thread.sleep(FAILURE_DELAY_MS);
+                      throw failure;
+                    }));
 
     assertSame(failure, thrown.getCause());
   }
@@ -94,12 +94,29 @@ class ProgressMonitorDialogDoneUiTest extends SwtBotTestBase {
   void aWorkThatCallsSyncExecAfterDoneEnds() {
     assertDoesNotThrow(
         () ->
-            new ProgressMonitorDialog(shell)
-                .run(
-                    false,
-                    monitor -> {
-                      monitor.done();
-                      shell.getDisplay().syncExec(() -> shell.setText("Done"));
-                    }));
+            runWithin(
+                monitor -> {
+                  monitor.done();
+                  shell.getDisplay().syncExec(() -> shell.setText("Done"));
+                }));
+  }
+
+  /**
+   * Runs the work in the dialog, failing instead of hanging the build when run() doesn't return:
+   * the timer throws out of the event loop of the dialog.
+   */
+  private void runWithin(IRunnableWithProgress work)
+      throws InvocationTargetException, InterruptedException {
+    Runnable deadline =
+        () -> {
+          throw new AssertionError(
+              "ProgressMonitorDialog.run() did not return within " + TIMEOUT_MS + " ms");
+        };
+    display.timerExec(TIMEOUT_MS, deadline);
+    try {
+      new ProgressMonitorDialog(shell).run(false, work);
+    } finally {
+      display.timerExec(-1, deadline);
+    }
   }
 }

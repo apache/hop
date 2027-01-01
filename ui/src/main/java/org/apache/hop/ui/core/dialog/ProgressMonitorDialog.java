@@ -31,6 +31,7 @@ import org.apache.hop.ui.core.gui.WindowProperty;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.apache.hop.ui.util.EnvironmentUtils;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.SWTException;
 import org.eclipse.swt.graphics.Cursor;
 import org.eclipse.swt.layout.FormAttachment;
 import org.eclipse.swt.layout.FormData;
@@ -197,9 +198,15 @@ public class ProgressMonitorDialog {
       // dispose() is idempotent, so callers that do call done() are unaffected.
       dispose();
       workEnded = true;
-      // The event loop may sleep on a shell that done() disposed already
+      // The event loop may sleep on a shell that done() disposed already. A message, not only a
+      // wake(): on GTK a wake() that comes before the loop sleeps can be lost, and the loop would
+      // sleep on; sleep() returns at once while a message is pending.
       if (display != null && !display.isDisposed()) {
-        display.wake();
+        try {
+          display.asyncExec(() -> {});
+        } catch (SWTException e) {
+          // The display is disposed meanwhile: there is no event loop to end
+        }
       }
     }
   }
