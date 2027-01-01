@@ -21,9 +21,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
+import org.apache.beam.sdk.transforms.Combine;
 import org.apache.beam.sdk.transforms.Count;
 import org.apache.beam.sdk.transforms.Flatten;
-import org.apache.beam.sdk.transforms.GroupByKey;
 import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.transforms.ParDo;
 import org.apache.beam.sdk.transforms.windowing.GlobalWindows;
@@ -35,7 +35,8 @@ import org.apache.hop.beam.core.BeamHop;
 import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.beam.core.coder.HopRowCoder;
 import org.apache.hop.beam.core.fn.EmptyToNullRowFn;
-import org.apache.hop.beam.core.fn.GroupByFn;
+import org.apache.hop.beam.core.fn.GroupByCombineFn;
+import org.apache.hop.beam.core.fn.GroupResultFn;
 import org.apache.hop.beam.core.fn.HopKeyValueFn;
 import org.apache.hop.beam.core.shared.AggregationType;
 import org.apache.hop.core.exception.HopRuntimeException;
@@ -118,27 +119,24 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
           input.apply(
               ParDo.of(new HopKeyValueFn(rowMetaJson, groupFields, subjects, transformName)));
 
-      // Now we need to aggregate the groups with a Combine
-      GroupByKey<HopRow, HopRow> byKey = GroupByKey.<HopRow, HopRow>create();
-      PCollection<KV<HopRow, Iterable<HopRow>>> grouped = groupSubjects.apply(byKey);
+      // Aggregate per group with a combiner: the runner adds up the rows of a group where they
+      // are and only shuffles the partial results, instead of every row
+      //
+      PCollection<KV<HopRow, HopRow>> aggregated =
+          groupSubjects.apply(
+              transformName + " aggregate",
+              Combine.perKey(
+                  new GroupByCombineFn(JsonRowMeta.toJson(subjectRowMeta), aggregations)));
 
-      // Aggregate the rows in the grouped PCollection
-      //   Input: KV<HopRow>, Iterable<HopRow>>
-      //   This means that The group rows is in HopRow.  For every one of these, you get a list of
-      // subject rows.
-      //   We need to calculate the aggregation of these subject lists
-      //   Then we output group values with result values behind it.
+      // Then the group values with the results behind them
       //
       String counterName = transformName + " AGG";
-      PCollection<HopRow> aggregated =
-          grouped
+      PCollection<HopRow> results =
+          aggregated
               .apply(
+                  transformName + " result",
                   ParDo.of(
-                      new GroupByFn(
-                          counterName,
-                          JsonRowMeta.toJson(groupRowMeta),
-                          JsonRowMeta.toJson(subjectRowMeta),
-                          aggregations)))
+                      new GroupResultFn(counterName, groupRowMeta.size(), subjectRowMeta.size())))
               .setCoder(new HopRowCoder());
 
       // An empty input gives no groups, but the local engine still gives back one row when asked:
@@ -148,7 +146,7 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
       if (!alwaysGivingBackOneRow
           || !(input.getWindowingStrategy().getWindowFn() instanceof GlobalWindows)
           || input.isBounded() != IsBounded.BOUNDED) {
-        return aggregated;
+        return results;
       }
       List<Integer> countIndexes = new ArrayList<>();
       for (int i = 0; i < aggregations.length; i++) {
@@ -157,7 +155,7 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
         }
       }
       PCollection<HopRow> whenEmpty =
-          aggregated
+          results
               .apply("Count groups", Count.globally())
               .apply(
                   "Row for an empty input",
@@ -166,7 +164,7 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
                           groupFields.length + aggregations.length,
                           countIndexes.stream().mapToInt(Integer::intValue).toArray())))
               .setCoder(new HopRowCoder());
-      return PCollectionList.of(aggregated)
+      return PCollectionList.of(results)
           .and(whenEmpty)
           .apply("Add the row for an empty input", Flatten.pCollections())
           .setCoder(new HopRowCoder());
