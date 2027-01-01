@@ -55,8 +55,8 @@ public class ProgressMonitorDialog {
   private Label wlSubTask;
   private ProgressBar wProgressBar;
   private boolean isCancelled;
-  private InvocationTargetException targetException;
-  private InterruptedException interruptedException;
+  private volatile InvocationTargetException targetException;
+  private volatile InterruptedException interruptedException;
 
   public ProgressMonitorDialog(Shell parent) {
     this.parent = parent;
@@ -180,7 +180,7 @@ public class ProgressMonitorDialog {
     display.asyncExec(launch);
   }
 
-  private void runMonitoredWork(IRunnableWithProgress runnable) {
+  void runMonitoredWork(IRunnableWithProgress runnable) {
     try {
       runnable.run(progressMonitor);
     } catch (InvocationTargetException e) {
@@ -188,6 +188,9 @@ public class ProgressMonitorDialog {
     } catch (InterruptedException e) {
       interruptedException = e;
       Thread.currentThread().interrupt();
+    } catch (RuntimeException | Error e) {
+      // Else the worker thread ends silently and run() returns as if the work had succeeded.
+      targetException = new InvocationTargetException(e);
     } finally {
       // Callers that forget monitor.done() must not leave the modal dialog up forever.
       // dispose() is idempotent, so callers that do call done() are unaffected.
@@ -198,19 +201,20 @@ public class ProgressMonitorDialog {
   private void pumpDisplayUntilShellDisposed()
       throws InvocationTargetException, InterruptedException {
     while (!shell.isDisposed()) {
-      if (interruptedException != null) {
+      if (interruptedException != null || targetException != null) {
         dispose();
-        throw interruptedException;
-      }
-      if (targetException != null) {
-        dispose();
-        throw targetException;
+        throwFailure();
       }
       if (!display.readAndDispatch()) {
         display.sleep();
       }
     }
     // The worker may dispose the shell from its finally before this loop re-checks the flags.
+    throwFailure();
+  }
+
+  /** Throws what the work ended with, if it did not end normally. */
+  void throwFailure() throws InvocationTargetException, InterruptedException {
     if (interruptedException != null) {
       throw interruptedException;
     }
