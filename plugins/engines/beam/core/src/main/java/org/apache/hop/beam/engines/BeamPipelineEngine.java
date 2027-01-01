@@ -1883,7 +1883,8 @@ public abstract class BeamPipelineEngine extends Variables
    *       list → UNSUPPORTED with the canonical user-facing reason. This path does not load the
    *       transform class.
    *   <li>Plugin id in {@link HopPipelineMetaToBeamPipelineConverter#EXPLICIT_HANDLER_PLUGIN_IDS} →
-   *       SUPPORTED.
+   *       SUPPORTED. So is Add sequence, which {@code BeamGenericTransformHandler} gives one
+   *       counter over all rows.
    *   <li>Meta class implements {@link IBeamPipelineTransformHandler} → SUPPORTED (the
    *       transform-meta ships its own Beam handler).
    *   <li>Otherwise → UNKNOWN. The converter falls back to {@code BeamGenericTransformHandler}
@@ -1928,7 +1929,8 @@ public abstract class BeamPipelineEngine extends Variables
     }
     if (ids != null) {
       for (String id : ids) {
-        if (HopPipelineMetaToBeamPipelineConverter.EXPLICIT_HANDLER_PLUGIN_IDS.contains(id)) {
+        if (HopPipelineMetaToBeamPipelineConverter.EXPLICIT_HANDLER_PLUGIN_IDS.contains(id)
+            || BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID.equals(id)) {
           return EngineCompatibility.supported();
         }
       }

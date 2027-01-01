@@ -57,6 +57,7 @@ import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformPartitioningMeta;
+import org.apache.hop.pipeline.transforms.addsequence.AddSequenceMeta;
 import org.apache.hop.pipeline.transforms.groupby.Aggregation;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupingField;
@@ -453,6 +454,35 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     assertEquals(rowByRow, perBundle);
     // The rows are spread over several windows: several groups of one state
     assertTrue(perBundle.size() > distinctStates(perBundle), perBundle.toString());
+  }
+
+  /**
+   * Add sequence numbers all rows, but each keeps its own timestamp for a window further on. In a
+   * window every window has its own sequence, on one worker.
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void addSequenceKeepsTheRowsInTheirWindows(boolean windowBefore) throws Exception {
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            AddSequenceMeta.class.getName(), TransformPluginType.class, Transform.class);
+    AddSequenceMeta sequence = new AddSequenceMeta();
+    sequence.setDefault();
+    sequence.setValueName("nr");
+
+    List<String> numbered =
+        sorted(runAndGetOutputLines(windowed("window-nr", windowBefore, "Sequence", sequence)));
+    List<String> rowByRow =
+        sorted(
+            runAndGetOutputLines(
+                windowed(
+                    "window-nr-row-by-row",
+                    windowBefore,
+                    RowsPerRowRowByRowTransformMeta.ID,
+                    oneRowPerRowRowByRow())));
+
+    assertEquals(rowByRow, numbered);
+    assertTrue(numbered.size() > distinctStates(numbered), numbered.toString());
   }
 
   /**

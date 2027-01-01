@@ -107,6 +107,12 @@ public class TransformFn extends TransformBaseFn {
    */
   @Setter protected boolean readingAhead;
 
+  /** Count the rows the transform reads, unless a step in front of it does. */
+  @Setter protected boolean countingRead = true;
+
+  /** Count the rows the transform writes, and its starts, unless another step does. */
+  @Setter protected boolean countingWritten = true;
+
   protected List<PCollectionView<List<HopRow>>> infoCollectionViews;
   protected List<PCollection<HopRow>> infoCollections;
 
@@ -153,6 +159,19 @@ public class TransformFn extends TransformBaseFn {
    * bundle ends.
    */
   private transient int pendingGroupRows;
+
+  /** In {@link #processGroup}: the rows the transform got since its run started. */
+  private transient long runRows;
+
+  /**
+   * Where the rows of the transform go while it writes them, null to collect them per iteration. On
+   * the whole stream, a partition, groups of rows or a bundle one iteration can write any number of
+   * rows: Blocking transform writes them all in its last one.
+   */
+  private transient TupleOutputContext<HopRow> directOutput;
+
+  /** Why a row could not be passed on to {@link #directOutput}. */
+  private transient Throwable outputFailure;
 
   public TransformFn() {
     super(null, null, null);
@@ -244,7 +263,7 @@ public class TransformFn extends TransformBaseFn {
       //
       HopRow originalInputRow = context.element();
       HopRow inputRow = HopBeamUtil.copyHopRow(originalInputRow, inputRowMeta);
-      readCounter.inc();
+      count(readCounter);
 
       if (perBundle && readingAhead) {
         // The transform reads all rows of the bundle at its end
@@ -291,10 +310,11 @@ public class TransformFn extends TransformBaseFn {
     if (initialize) {
       initializeTransformPipeline(initContext);
     }
+    directOutput = output;
     int pending = 0;
     for (HopRow row : rows) {
       rowProducer.putRow(inputRowMeta, HopBeamUtil.copyHopRow(row, inputRowMeta).getRow(), false);
-      readCounter.inc();
+      count(readCounter);
       // A transform that reads ahead would take the empty queue after these rows for the end of
       // its input: it gets them all at once
       if (!readingAhead && ++pending == WHOLE_STREAM_ITERATION_SIZE) {
@@ -307,6 +327,7 @@ public class TransformFn extends TransformBaseFn {
     // The transform is done: dispose it now, so that it closes its files and commits. Dataflow
     // doesn't promise to call @Teardown, where the transform would be disposed otherwise. In
     // windows the next element is the whole stream of another window: it gets a new transform.
+    directOutput = null;
     disposeTransformPipeline();
     initialize = true;
   }
@@ -335,14 +356,22 @@ public class TransformFn extends TransformBaseFn {
     }
     lastWindow = window;
     lastTimestamp = timestamp;
+    directOutput = output;
     for (HopRow row : rows) {
       rowProducer.putRow(inputRowMeta, HopBeamUtil.copyHopRow(row, inputRowMeta).getRow(), false);
-      readCounter.inc();
+      count(readCounter);
+      runRows++;
       if (++pendingGroupRows == WHOLE_STREAM_ITERATION_SIZE) {
         iterate(output);
         pendingGroupRows = 0;
       }
     }
+    directOutput = null;
+  }
+
+  /** The rows the transform got in {@link #processGroup} since its run started. */
+  long getRunRows() {
+    return runRows;
   }
 
   /**
@@ -362,14 +391,17 @@ public class TransformFn extends TransformBaseFn {
    */
   void finishRun(TupleOutputContext<HopRow> output) throws HopException {
     pendingGroupRows = 0;
+    runRows = 0;
     if (executor == null) {
       return;
     }
+    directOutput = output;
     finishInput(output);
     executor.finishBundle();
     // A transform can fail at the end of the bundle without throwing: it only sets its errors
     checkForErrors();
     outputResults(output);
+    directOutput = null;
     disposeTransformPipeline();
     initialize = true;
   }
@@ -395,7 +427,32 @@ public class TransformFn extends TransformBaseFn {
     outputResults(output);
   }
 
+  /** Counts a row, unless another step counts it: see {@link #countingRead}. */
+  private static void count(Counter counter) {
+    if (counter != null) {
+      counter.inc();
+    }
+  }
+
+  /**
+   * Passes a row on while the transform writes it. The transforms further on can run in the same
+   * call, and fail there. The transform that writes can catch that, and take it for an error in its
+   * own row: {@link #checkForErrors} then still ends the run.
+   */
+  private void passOn(TupleTag<HopRow> tupleTag, HopRow row) {
+    try {
+      directOutput.output(tupleTag, row);
+    } catch (RuntimeException | Error e) {
+      outputFailure = e;
+      throw e;
+    }
+  }
+
   private void checkForErrors() throws HopException {
+    if (outputFailure != null) {
+      throw new HopException(
+          "A row of transform '" + transformName + "' could not be passed on", outputFailure);
+    }
     if (executor.getErrors() > 0) {
       throw new HopException("Transform '" + transformName + "' failed");
     }
@@ -612,10 +669,16 @@ public class TransformFn extends TransformBaseFn {
             @Override
             public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
                 throws HopTransformException {
-              resultRows.add(
+              HopRow resultRow =
                   new HopRow(
                       mainLayout.toDeclared(rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row)),
-                      mainLayout.size()));
+                      mainLayout.size());
+              if (directOutput == null) {
+                resultRows.add(resultRow);
+              } else {
+                passOn(mainTupleTag, resultRow);
+                count(writtenCounter);
+              }
             }
           };
       transformCombi.transform.addRowListener(rowListener);
@@ -658,8 +721,13 @@ public class TransformFn extends TransformBaseFn {
             public void rowReadEvent(IRowMeta rowMeta, Object[] row) throws HopTransformException {
               // We send the target row to a specific list...
               //
-              targetResultRows.add(
-                  targetLayout.toDeclared(rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row)));
+              Object[] targetRow =
+                  targetLayout.toDeclared(rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row));
+              if (directOutput == null) {
+                targetResultRows.add(targetRow);
+              } else {
+                passOn(tupleTag, new HopRow(targetRow));
+              }
             }
           });
     }
@@ -693,11 +761,12 @@ public class TransformFn extends TransformBaseFn {
     //
     executor.init();
 
-    Counter initCounter = Metrics.counter(Pipeline.METRIC_NAME_INIT, transformName);
-    readCounter = Metrics.counter(Pipeline.METRIC_NAME_READ, transformName);
-    writtenCounter = Metrics.counter(Pipeline.METRIC_NAME_WRITTEN, transformName);
-
-    initCounter.inc();
+    readCounter = countingRead ? Metrics.counter(Pipeline.METRIC_NAME_READ, transformName) : null;
+    writtenCounter =
+        countingWritten ? Metrics.counter(Pipeline.METRIC_NAME_WRITTEN, transformName) : null;
+    if (countingWritten) {
+      Metrics.counter(Pipeline.METRIC_NAME_INIT, transformName).inc();
+    }
 
     // Doesn't really start the threads in single threaded mode
     // Just sets some flags all over the place
@@ -775,7 +844,7 @@ public class TransformFn extends TransformBaseFn {
       // Pass the row to the process context
       //
       context.output(mainTupleTag, resultRow);
-      writtenCounter.inc();
+      count(writtenCounter);
     }
 
     // Pass whatever ended up on the target nodes

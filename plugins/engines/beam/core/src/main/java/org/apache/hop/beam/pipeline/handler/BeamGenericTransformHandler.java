@@ -53,12 +53,14 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.metadata.SerializableMetadataProvider;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.DistributedPartitioning;
 import org.apache.hop.pipeline.IPartitioner;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -70,9 +72,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
   /**
    * Transforms that need all rows of their input to give the local engine's result: they hold rows
    * back until the input ends (Blocking transform, Identify last row, Detect empty stream), or they
-   * count or sample the whole stream (Sample rows, Reservoir sampling, Unique rows (HashSet)). On a
-   * bounded input they get every row at once, on one worker, and see the end of their input once.
-   * Row by row, as other transforms run, each worker saw only its own rows and none saw the end.
+   * count or sample the whole stream (Sample rows, Reservoir sampling). On a bounded input they get
+   * every row at once, on one worker, and see the end of their input once. Row by row, as other
+   * transforms run, each worker saw only its own rows and none saw the end.
    *
    * <p>So do transforms that only write their result when the input ends (Rule accumulator, Closure
    * generator, Output transform metadata structure, DDL, Surefire report output, Neo4j import,
@@ -87,6 +89,14 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
    *
    * <p>Group by joins them when it has no group fields: it then aggregates the whole stream. With
    * group fields Beam groups its rows on them first, see {@link BeamKeyedTransforms}.
+   *
+   * <p>So does Add sequence with a counter, see {@link #countsRows}. Unique rows (HashSet) does
+   * not: groups of rows with the same key are enough for it, see {@link
+   * BeamKeyedTransforms#rowGroupFields}.
+   *
+   * <p>One worker is the last resort: it has to handle every row. The transforms in {@link
+   * BeamSpreadTransforms} need the whole stream as well, but the work is spread over the workers,
+   * unless they are set to run once.
    */
   public static final Set<String> WHOLE_STREAM_PLUGIN_IDS =
       Set.of(
@@ -95,7 +105,6 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
           "DetectLastRow",
           "ReservoirSampling",
           "SampleRows",
-          "UniqueRowsByHashSet",
           // Write their result when the input ends
           "RuleAccumulator",
           "ClosureGenerator",
@@ -128,7 +137,7 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
    *
    * @param transformMeta the transform
    * @param bounded false when its input is a stream (unbounded): a reader fed by a field that
-   *     numbers or limits its rows then runs once per bundle
+   *     numbers or limits its rows then runs once per bundle, and Add sequence on every worker
    */
   public static boolean needsWholeStream(TransformMeta transformMeta, boolean bounded)
       throws HopException {
@@ -139,6 +148,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
     }
     if (BeamKeyedTransforms.ENHANCED_JSON_OUTPUT_PLUGIN_ID.equals(pluginId)) {
       return makesOneJsonItem(transformMeta);
+    }
+    if (BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID.equals(pluginId)) {
+      return bounded && countsRows(transformMeta);
     }
     return WHOLE_STREAM_PLUGIN_IDS.contains(pluginId)
         || BeamFieldFedReaders.mode(transformMeta, bounded)
@@ -163,6 +175,20 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
       throws HopException {
     return BeamFieldFedReaders.mode(transformMeta, bounded) == BeamFieldFedReaders.Mode.PER_BUNDLE;
   }
+
+  /**
+   * Whether an Add sequence numbers its rows with a counter: one counter needs all the rows in one
+   * place, or every worker starts at the same value. A database sequence hands out unique values to
+   * every worker. Read from the transform XML, as {@link #hasGroupFields} does.
+   */
+  private static boolean countsRows(TransformMeta transformMeta) throws HopException {
+    Node transformNode =
+        XmlHandler.getSubNode(
+            XmlHandler.loadXmlString(transformMeta.getXml()), TransformMeta.XML_TAG);
+    return !"Y".equalsIgnoreCase(XmlHandler.getTagValue(transformNode, "use_database"));
+  }
+
+  private static final String DUMMY_PLUGIN_ID = "Dummy";
 
   /** The plugin id of Group by. */
   public static final String GROUP_BY_PLUGIN_ID = "GroupBy";
@@ -318,7 +344,19 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
     // A partitioned transform sees the end of its input per partition, not once for all rows
     boolean wholeStream =
         !inputTransform && !partitioned && needsWholeStream(transformMeta, bounded);
-    if (wholeStream && !bounded) {
+
+    // Unique rows (HashSet) needs the rows of a key in one place: in groups spread over the
+    // workers, or all on one worker when it is set to run once
+    List<String> rowGroupFields =
+        inputTransform || partitioned
+            ? null
+            : BeamKeyedTransforms.rowGroupFields(transformMeta, rowMeta);
+    if (rowGroupFields != null && runsOnce(transformMeta)) {
+      wholeStream = true;
+      rowGroupFields = null;
+    }
+    boolean inRowGroups = rowGroupFields != null;
+    if ((wholeStream || inRowGroups) && !bounded) {
       throw new HopException(
           "Transform '"
               + transformMeta.getName()
@@ -342,14 +380,51 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
     boolean perBundle =
         !inputTransform
             && !wholeStream
+            && !inRowGroups
             && !partitioned
             && key == null
             && runsPerBundle(transformMeta, bounded);
+
+    if (wholeStream && !runsOnce(transformMeta)) {
+      // One worker is the last resort: some of these transforms can use all of them
+      PCollection<HopRow> output =
+          BeamSpreadTransforms.spread(
+              transformMeta,
+              variables,
+              input,
+              rowMeta,
+              infoTransforms,
+              infoRowMetaJsons,
+              infoCollectionViews);
+      if (output != null) {
+        if (collectsRows(metadataProvider, runConfigurationName)) {
+          output =
+              showRows(
+                  output,
+                  JsonRowMeta.toJson(pipelineMeta.getTransformFields(variables, transformMeta)),
+                  transformMeta.getName(),
+                  variableValues,
+                  metaStoreJson,
+                  runConfigurationName,
+                  dataSamplersJson,
+                  parentLogChannelId);
+        }
+        transformCollectionMap.put(transformMeta.getName(), output);
+        log.logBasic(
+            "Handled generic transform (TRANSFORM) : "
+                + transformMeta.getName()
+                + ", gets data from "
+                + previousTransforms.size()
+                + " previous transform(s), spread over the workers");
+        return;
+      }
+    }
 
     PTransform<PCollection<HopRow>, PCollectionTuple> transformTransform;
     // A reader fed by a field runs once per bundle: batches would feed it row by row again, and
     // it would lose the rows it still owes at the end
     if (!wholeStream
+        && !inRowGroups
         && !partitioned
         && !perBundle
         && key == null
@@ -392,7 +467,12 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
               dataSamplersJson,
               parentLogChannelId);
       ((TransformTransform) transformTransform).setWholeStream(wholeStream);
+      ((TransformTransform) transformTransform)
+          .setOneRowPerBundle(wholeStream && BeamSpreadTransforms.needsOneRow(transformMeta));
       ((TransformTransform) transformTransform).setPerBundle(perBundle);
+      if (inRowGroups) {
+        ((TransformTransform) transformTransform).setRowGroupFields(rowGroupFields);
+      }
       ((TransformTransform) transformTransform)
           .setReadingAhead(!inputTransform && BeamFieldFedReaders.readsAhead(transformMeta));
       if (key != null) {
@@ -484,7 +564,56 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
             + ", infos="
             + infoTransforms.size()
             + (key != null ? ", grouped on " + key.fields() : "")
+            + (wholeStream ? ", all rows on one worker" : "")
+            + (inRowGroups ? ", in groups of rows with the same " + rowGroupFields : "")
             + (partitioned ? ", partitioned " + placement + " in " + partitionIds.size() : ""));
+  }
+
+  /** Whether the run keeps rows of its transforms in an execution information location. */
+  private static boolean collectsRows(
+      IHopMetadataProvider metadataProvider, String runConfigurationName) throws HopException {
+    PipelineRunConfiguration runConfiguration =
+        metadataProvider.getSerializer(PipelineRunConfiguration.class).load(runConfigurationName);
+    return runConfiguration != null
+        && !Utils.isEmpty(runConfiguration.getExecutionInfoLocationName())
+        && !Utils.isEmpty(runConfiguration.getExecutionDataProfileName());
+  }
+
+  /**
+   * Shows the rows of a transform that Beam ran itself to the execution information of the run:
+   * they pass through a Dummy with the name of the transform.
+   */
+  private static PCollection<HopRow> showRows(
+      PCollection<HopRow> rows,
+      String rowMetaJson,
+      String transformName,
+      List<VariableValue> variableValues,
+      String metaStoreJson,
+      String runConfigurationName,
+      String dataSamplersJson,
+      String parentLogChannelId) {
+    TransformTransform dummy =
+        new TransformTransform(
+            variableValues,
+            metaStoreJson,
+            0,
+            -1,
+            transformName,
+            DUMMY_PLUGIN_ID,
+            XmlHandler.openTag(TransformMeta.XML_TAG) + XmlHandler.closeTag(TransformMeta.XML_TAG),
+            rowMetaJson,
+            false,
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            runConfigurationName,
+            dataSamplersJson,
+            parentLogChannelId);
+    dummy.setShowingRows(true);
+    return rows.apply(transformName + " (execution information)", dummy)
+        .get(new TupleTag<HopRow>(HopBeamUtil.createMainOutputTupleId(transformName)))
+        .setCoder(rows.getCoder());
   }
 
   /**

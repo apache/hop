@@ -89,9 +89,8 @@ class AddSequencePipelineTest extends SingleTransformPipelineTestBase {
     sequenceMeta.setStartAt(Long.toString(startAt));
     sequenceMeta.setIncrementBy(Long.toString(incrementBy));
     sequenceMeta.setMaxValue(maxValue);
-    // Both of these cannot be expressed on Beam and must not be silently ignored.
     sequenceMeta.setDatabaseUsed(false);
-    sequenceMeta.setCounterUsed(false);
+    sequenceMeta.setCounterUsed(true);
     TransformMeta sequenceTransformMeta = new TransformMeta("Sequence", sequenceMeta);
     sequenceTransformMeta.setTransformPluginId("Sequence");
     pipelineMeta.addTransform(sequenceTransformMeta);
@@ -164,6 +163,20 @@ class AddSequencePipelineTest extends SingleTransformPipelineTestBase {
         EXPECTED_ROWS, lines.size(), "a maximum wraps the counter instead of dropping rows");
     Set<String> values = new TreeSet<>(sequenceValues(lines));
     assertEquals(Set.of("100", "105"), values);
+  }
+
+  /** The local engine counts down as well. */
+  @Test
+  void theSequenceCountsDown() throws Exception {
+    PipelineMeta pipelineMeta = sequencePipeline(100, -1, "1");
+
+    Set<Long> numbers = new TreeSet<>();
+    sequenceValues(runAndGetOutputLines(pipelineMeta))
+        .forEach(value -> numbers.add(Long.parseLong(value)));
+
+    assertEquals(100, numbers.size(), "expected 100 distinct sequence values");
+    assertEquals(1L, ((TreeSet<Long>) numbers).first());
+    assertEquals(100L, ((TreeSet<Long>) numbers).last());
   }
 
   @Test

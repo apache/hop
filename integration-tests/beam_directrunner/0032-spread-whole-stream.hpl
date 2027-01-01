@@ -1,0 +1,1346 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0032-spread-whole-stream</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description/>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2027/01/01 21:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2027/01/01 21:00:00.000</modified_date>
+    <key_for_session_key>H4sIAAAAAAAAAAMAAAAAAAAAAAA=</key_for_session_key>
+    <is_key_private>N</is_key_private>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>settings</from>
+      <to>sequence with settings</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>sequence with settings</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>sequence with settings</from>
+      <to>mark settings from a row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark settings from a row</from>
+      <to>count settings from a row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count settings from a row</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>sequence to 10</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>sequence to 10</from>
+      <to>block all rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>block all rows</from>
+      <to>mark starts again</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark starts again</from>
+      <to>count starts again</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count starts again</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>lines of all rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>lines of all rows</from>
+      <to>mark sample rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark sample rows</from>
+      <to>count sample rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count sample rows</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>find the last row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>find the last row</from>
+      <to>only the last row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>only the last row</from>
+      <to>number the last row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>number the last row</from>
+      <to>mark last row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark last row</from>
+      <to>count last row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count last row</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>block up to the last row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>block up to the last row</from>
+      <to>number the blocked row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>number the blocked row</from>
+      <to>mark blocked row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark blocked row</from>
+      <to>count blocked row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count blocked row</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>sample 25 rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>sample 25 rows</from>
+      <to>number the sample</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>number the sample</from>
+      <to>mark reservoir sample</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark reservoir sample</from>
+      <to>count reservoir sample</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count reservoir sample</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>no rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>no rows</from>
+      <to>row of an empty stream</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>row of an empty stream</from>
+      <to>number the empty row</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>number the empty row</from>
+      <to>mark empty stream</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark empty stream</from>
+      <to>count empty stream</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count empty stream</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>customers</from>
+      <to>no row of a stream with rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>no row of a stream with rows</from>
+      <to>number no rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>number no rows</from>
+      <to>mark stream with rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>mark stream with rows</from>
+      <to>count stream with rows</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>count stream with rows</from>
+      <to>all counts</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>all counts</from>
+      <to>spread-rows</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>customers</name>
+    <type>BeamInput</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_description_name>Customers</file_description_name>
+    <input_location>${PROJECT_HOME}/input/customers-noheader-1k.txt</input_location>
+    <attributes/>
+    <GUI>
+      <xloc>112</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>settings</name>
+    <type>RowGenerator</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>start</name>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>Integer</type>
+        <nullif>100</nullif>
+      </field>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>end</name>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>Integer</type>
+        <nullif>100000</nullif>
+      </field>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>step</name>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>Integer</type>
+        <nullif>5</nullif>
+      </field>
+    </fields>
+    <interval_in_ms>5000</interval_in_ms>
+    <last_time_field/>
+    <never_ending>N</never_ending>
+    <limit>1</limit>
+    <row_time_field/>
+    <attributes/>
+    <GUI>
+      <xloc>112</xloc>
+      <yloc>80</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>sequence with settings</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <configuration_transform>settings</configuration_transform>
+    <end_field>end</end_field>
+    <increment_field>step</increment_field>
+    <increment_by>1</increment_by>
+    <max_value>9</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <start_field>start</start_field>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark settings from a row</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>settings from a row</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count settings from a row</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>sequence to 10</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <increment_by>1</increment_by>
+    <max_value>10</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>block all rows</name>
+    <type>BlockingTransform</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <cache_size>5000</cache_size>
+    <compress>N</compress>
+    <directory>${java.io.tmpdir}</directory>
+    <pass_all_rows>Y</pass_all_rows>
+    <prefix>block</prefix>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark starts again</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>starts again</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count starts again</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>lines of all rows</name>
+    <type>SampleRows</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <linenumfield>nr</linenumfield>
+    <linesrange>1..20,55,990..2000</linesrange>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>352</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark sample rows</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>sample rows</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>352</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count sample rows</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>352</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>find the last row</name>
+    <type>DetectLastRow</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <resultfieldname>last</resultfieldname>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>only the last row</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <send_true_to/>
+    <send_false_to/>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <leftvalue>last</leftvalue>
+        <function>=</function>
+        <rightvalue/>
+        <value>
+          <name>constant</name>
+          <type>Boolean</type>
+          <text>Y</text>
+          <length>-1</length>
+          <precision>-1</precision>
+          <isnull>N</isnull>
+          <mask/>
+        </value>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>number the last row</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <increment_by>1</increment_by>
+    <max_value>9999</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>736</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark last row</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>last row</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count last row</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>block up to the last row</name>
+    <type>BlockingTransform</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <cache_size>5000</cache_size>
+    <compress>N</compress>
+    <directory>${java.io.tmpdir}</directory>
+    <pass_all_rows>N</pass_all_rows>
+    <prefix>block</prefix>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>608</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>number the blocked row</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <increment_by>1</increment_by>
+    <max_value>9999</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>608</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark blocked row</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>blocked row</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>608</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count blocked row</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>608</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>sample 25 rows</name>
+    <type>ReservoirSampling</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <reservoir_sampling>
+      <sample_size>25</sample_size>
+      <seed>1</seed>
+    </reservoir_sampling>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>736</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>number the sample</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <increment_by>1</increment_by>
+    <max_value>9999</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>736</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark reservoir sample</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>reservoir sample</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>736</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count reservoir sample</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>736</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>no rows</name>
+    <type>SampleRows</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <linenumfield></linenumfield>
+    <linesrange>5000..6000</linesrange>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>864</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>row of an empty stream</name>
+    <type>DetectEmptyStream</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>864</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>number the empty row</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <increment_by>1</increment_by>
+    <max_value>9999</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>736</xloc>
+      <yloc>864</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark empty stream</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>empty stream</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>864</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count empty stream</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>864</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>no row of a stream with rows</name>
+    <type>DetectEmptyStream</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>992</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>number no rows</name>
+    <type>Sequence</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <increment_by>1</increment_by>
+    <max_value>9999</max_value>
+    <seqname>SEQ_</seqname>
+    <start_at>1</start_at>
+    <use_counter>Y</use_counter>
+    <use_database>N</use_database>
+    <valuename>nr</valuename>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>992</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>mark stream with rows</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>kind</name>
+        <precision>-1</precision>
+        <type>String</type>
+        <nullif>stream with rows</nullif>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1088</xloc>
+      <yloc>992</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count stream with rows</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>kind</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>rows</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_ALL</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>different</aggregate>
+        <subject>nr</subject>
+        <type>COUNT_DISTINCT</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>lowest</aggregate>
+        <subject>nr</subject>
+        <type>MIN</type>
+        <valuefield/>
+      </field>
+      <field>
+        <aggregate>highest</aggregate>
+        <subject>nr</subject>
+        <type>MAX</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1264</xloc>
+      <yloc>992</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>all counts</name>
+    <type>Dummy</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>1456</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>spread-rows</name>
+    <type>BeamOutput</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_description_name/>
+    <file_prefix>spread-rows</file_prefix>
+    <file_suffix>.csv</file_suffix>
+    <output_location>${java.io.tmpdir}/0032/</output_location>
+    <windowed>N</windowed>
+    <attributes/>
+    <GUI>
+      <xloc>1632</xloc>
+      <yloc>480</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

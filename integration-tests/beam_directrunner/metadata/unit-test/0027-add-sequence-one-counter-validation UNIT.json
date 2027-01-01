@@ -1,0 +1,44 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "counter",
+          "data_set_field": "counter"
+        },
+        {
+          "transform_field": "rows",
+          "data_set_field": "rows"
+        },
+        {
+          "transform_field": "lowest",
+          "data_set_field": "lowest"
+        },
+        {
+          "transform_field": "highest",
+          "data_set_field": "highest"
+        },
+        {
+          "transform_field": "total",
+          "data_set_field": "total"
+        }
+      ],
+      "field_order": [
+        "counter"
+      ],
+      "transform_name": "Validate",
+      "data_set_name": "0027-add-sequence-one-counter-golden"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0027-add-sequence-one-counter-validation UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0027-add-sequence-one-counter-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

@@ -31,6 +31,12 @@ This transform is particularly useful when used in conjunction with the ARFF out
 
 The reservoir sampling transform uses link:https://en.wikipedia.org/wiki/Reservoir_sampling[Algorithm R] by Jeffery Vitter.
 
+== On the Beam engines
+
+Every worker samples its own rows of a bounded input, and the sample is taken from those samples: every row still has an equal chance of being selected.
+The random seed is not used. Beam gives the rows in another order every time, so the same seed does not give the same sample.
+See xref:pipeline/beam/getting-started-with-beam.adoc#_whole_stream_transforms[Transforms that need the whole stream].
+
 == Options
 
 [options="header"]

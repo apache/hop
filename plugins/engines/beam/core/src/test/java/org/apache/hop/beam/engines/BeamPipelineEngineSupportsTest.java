@@ -192,6 +192,13 @@ class BeamPipelineEngineSupportsTest {
     assertTrue(engine.supports(plugin).isSupported());
   }
 
+  /** Add sequence has no handler of its own: the generic one gives it one counter over all rows. */
+  @Test
+  void addSequenceIsSupported() {
+    IPlugin plugin = pluginWithIdAndMainType(BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID, Object.class);
+    assertTrue(engine.supports(plugin).isSupported());
+  }
+
   /** #10097: the BigQuery transforms come from the Google plugin and run on Beam by plugin id. */
   @ParameterizedTest
   @ValueSource(

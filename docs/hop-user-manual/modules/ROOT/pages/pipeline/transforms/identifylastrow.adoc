@@ -25,6 +25,12 @@ under the License.
 
 The Identify Last Row In A Stream pipeline transform generates a Boolean field filled with true for the last row, and false otherwise.
 
+== On the Beam engines
+
+One row of a bounded input gets the value true, on all the workers together.
+The rows are in no particular order, so this can be another row than on the local engine.
+See xref:pipeline/beam/getting-started-with-beam.adoc#_whole_stream_transforms[Transforms that need the whole stream].
+
 == Options
 
 [options="header"]

@@ -1,0 +1,36 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "kind",
+          "data_set_field": "kind"
+        },
+        {
+          "transform_field": "rows",
+          "data_set_field": "rows"
+        },
+        {
+          "transform_field": "states",
+          "data_set_field": "states"
+        }
+      ],
+      "field_order": [
+        "kind"
+      ],
+      "transform_name": "Validate",
+      "data_set_name": "0031-unique-rows-in-groups-golden"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0031-unique-rows-in-groups-validation UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0031-unique-rows-in-groups-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

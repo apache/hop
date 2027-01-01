@@ -225,6 +225,9 @@ The transform then reads the rows of a key one after the other, so every key giv
 The rows within a key come in no particular order: a result that depends on that order, such as the first or last value, a cumulative sum or the row Unique Rows keeps, can differ from a run on sorted rows.
 A Row Denormaliser without group fields gets all rows as one group, on one worker.
 After a xref:pipeline/transforms/beamwindow.adoc[Beam Window] transform the rows of a key are grouped per window, and the transform starts again for every group: with many small groups that takes longer.
+* xref:pipeline/transforms/uniquerowsbyhashset.adoc[Unique Rows (HashSet)]: the rows are split into up to 1,024 groups by their compare fields, and the groups are spread over the workers.
+Rows with the same values in those fields are always in the same group, so the transform finds every duplicate.
+It starts again after 250,000 rows, so a worker only remembers the keys of a part of the rows.
 
 [#_unsupported_transforms]
 === Unsupported transforms
@@ -284,30 +287,34 @@ Transforms that are refused only with some settings, such as Group By and Sort R
 === Transforms that need the whole stream
 
 Other transforms need all the rows of their input, but not in any order.
-They hold rows back until the input ends, or they count or sample the whole stream:
+These hold rows back until the input ends, or they count or sample the whole stream.
+The Beam engines spread their work over the workers, with the result of one transform that got every row:
 
-* xref:pipeline/transforms/blockingtransform.adoc[Blocking transform]
-* xref:pipeline/transforms/detectemptystream.adoc[Detect empty stream]
-* xref:pipeline/transforms/identifylastrow.adoc[Identify last row in a stream]
-* xref:pipeline/transforms/reservoirsampling.adoc[Reservoir Sampling]
-* xref:pipeline/transforms/samplerows.adoc[Sample Rows]
-* xref:pipeline/transforms/uniquerowsbyhashset.adoc[Unique Rows (HashSet)]
+* xref:pipeline/transforms/addsequence.adoc[Add Sequence] with a counter, xref:pipeline/transforms/samplerows.adoc[Sample Rows], xref:pipeline/transforms/identifylastrow.adoc[Identify last row in a stream] and xref:pipeline/transforms/blockingtransform.adoc[Blocking transform] with *Pass all rows*: every worker counts its own rows, and from those counts each row gets its place in the stream.
+No row is passed on before the last one has arrived.
+* xref:pipeline/transforms/reservoirsampling.adoc[Reservoir Sampling]: every worker samples its own rows, and the sample is taken from those samples.
+* xref:pipeline/transforms/detectemptystream.adoc[Detect empty stream] and xref:pipeline/transforms/blockingtransform.adoc[Blocking transform] without *Pass all rows*: every worker passes on no more than a few of its rows, and one worker runs the transform on those.
+
+Because the rows are in no particular order, the row Identify last row flags, or the rows Sample Rows picks, can differ from the Hop engine: their number does not.
+
+One worker runs the transforms that only write their result when their input ends, that write all rows into one file, or that must run in one place to stay unique:
+
 * xref:pipeline/transforms/groupby.adoc[Group By] without group fields: it aggregates the whole stream
-
-So do transforms that only write their result when their input ends, that write all rows into one file, or that must run in one place to stay unique:
-
 * xref:pipeline/transforms/rulesaccumulator.adoc[Rules accumulator], xref:pipeline/transforms/closure.adoc[Closure generator], xref:pipeline/transforms/metastructure.adoc[Output transform metadata structure], xref:pipeline/transforms/ddl.adoc[DDL] and xref:pipeline/transforms/surefirereport.adoc[Surefire report output]
 * xref:pipeline/transforms/neo4j-import.adoc[Neo4j import], xref:pipeline/transforms/generate-graph-csvs.adoc[Generate graph CSVs] and xref:pipeline/transforms/google-sheets-output.adoc[Google Sheets output]
 * xref:pipeline/transforms/data-stream-output.adoc[Data stream output], xref:pipeline/transforms/propertyoutput.adoc[Properties output], Cube output, xref:pipeline/transforms/datasetoutput.adoc[Data set output] and xref:pipeline/transforms/xmloutputadvanced.adoc[Advanced XML output]
 * xref:pipeline/transforms/snowflakeid.adoc[Snowflake id]
 
-The Beam engines give such a transform all the rows of its input at once, on one worker, so it sees the end of its input once, as on the Hop engine.
+Such a transform gets all the rows of its input at once, so it sees the end of its input once, as on the Hop engine.
 When its input ends the transform is disposed right away, so that it closes its files and commits.
-Because the rows are in no particular order, the row Identify last row flags, or the rows Sample Rows picks, can differ from the Hop engine: their number does not.
+The transforms of the first list run this way too when their number of copies is `SINGLE_BEAM`, or after a xref:pipeline/transforms/beamwindow.adoc[Beam Window] transform.
 
-Keep in mind that the worker holds all these rows in memory.
+One worker handles all these rows, one after the other, so the time it takes grows with the number of rows.
+The rows themselves don't have to fit in the memory of that worker: on Flink and Spark they are kept on disk when they don't.
+What the transform remembers does have to fit: Closure generator keeps all parent and child pairs.
 After a xref:pipeline/transforms/beamwindow.adoc[Beam Window] transform, each window is a whole stream: the transform runs once for every window that has rows.
-These transforms are not available in a streaming (unbounded) pipeline: it has no end of input.
+These transforms, and Unique Rows (HashSet), are not available in a streaming (unbounded) pipeline: it has no end of input.
+Add Sequence is: every worker then keeps its own counter.
 
 [#_readers_fed_by_a_field]
 === Readers fed by a field

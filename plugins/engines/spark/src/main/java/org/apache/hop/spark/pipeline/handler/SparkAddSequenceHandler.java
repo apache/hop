@@ -19,6 +19,7 @@ package org.apache.hop.spark.pipeline.handler;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Counter;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
@@ -137,7 +138,7 @@ public class SparkAddSequenceHandler extends SparkBaseTransformHandler {
     long start = parse(variables, meta.getStartAt(), 1L, transformMeta);
     long increment = parse(variables, meta.getIncrementBy(), 1L, transformMeta);
     long maximum = parse(variables, meta.getMaxValue(), 0L, transformMeta);
-    long cycle = cycleLength(start, increment, maximum);
+    long cycle = Counter.cycleLength(start, increment, maximum);
 
     StructType schema = input.schema().add(valueName, DataTypes.LongType, true);
     JavaRDD<Row> numbered =
@@ -151,7 +152,7 @@ public class SparkAddSequenceHandler extends SparkBaseTransformHandler {
                   for (int i = 0; i < row.length(); i++) {
                     values[i] = row.get(i);
                   }
-                  values[row.length()] = valueAt(start, increment, cycle, pair._2());
+                  values[row.length()] = Counter.valueAt(start, increment, cycle, pair._2());
                   return RowFactory.create(values);
                 });
     Dataset<Row> output = spark.createDataFrame(numbered, schema);
@@ -181,25 +182,6 @@ public class SparkAddSequenceHandler extends SparkBaseTransformHandler {
       throw new HopException(
           "Add sequence '" + transformMeta.getName() + "': '" + value + "' is not a number", e);
     }
-  }
-
-  /**
-   * The number of values before the counter returns to the start, 0 when it never does. As {@code
-   * org.apache.hop.core.Counter}: once the following value passes the maximum, it is the start.
-   */
-  static long cycleLength(long start, long increment, long maximum) {
-    if (increment > 0 && maximum > start) {
-      return (maximum - start) / increment + 1;
-    }
-    if (increment < 0 && maximum < start) {
-      return (start - maximum) / -increment + 1;
-    }
-    return 0;
-  }
-
-  /** The value of the row with index {@code index} (0 for the first row). */
-  static long valueAt(long start, long increment, long cycle, long index) {
-    return start + (cycle > 0 ? index % cycle : index) * increment;
   }
 
   @Override

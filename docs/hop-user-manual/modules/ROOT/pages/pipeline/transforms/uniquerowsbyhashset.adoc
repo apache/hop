@@ -33,9 +33,11 @@ WARNING: When using this transform on larger sets of data there is a risk of has
 ====
 The hash set this transform uses to spot duplicates lives in the memory of a single worker, and the distributed pipeline engines spread the rows over many workers.
 
-* The Beam engines give this transform all the rows of its input at once, on one worker, so it sees every duplicate.
-That worker holds the rows in memory, and the transform is not available in a streaming pipeline.
-See xref:pipeline/beam/getting-started-with-beam.adoc#_whole_stream_transforms[Transforms that need the whole stream].
+* The Beam engines split the rows into groups by the fields to compare (all fields when none are set), and spread the groups over the workers.
+Rows with the same values are in the same group, so the transform finds every duplicate.
+The rows are in no particular order: which row of a key is kept can differ from the local engine.
+Set the number of copies to `SINGLE_BEAM` to run the transform on one worker instead.
+The transform is not available in a streaming pipeline.
 * On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark] engine the rows with the same values in the fields to compare (all fields when none are set) are brought to one partition first, in the order they came in.
 Each partition then keeps its own hash set, which sees every row of its keys: the first row of a key is the one kept, as on the local engine, and redirected duplicates go to the error hop.
 ====

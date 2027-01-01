@@ -17,6 +17,7 @@
 
 package org.apache.hop.beam.engines.spark;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.beam.runners.spark.SparkCommonPipelineOptions;
 import org.apache.beam.runners.spark.SparkContextOptions;
 import org.apache.beam.runners.spark.SparkPipelineOptions;
@@ -25,6 +26,8 @@ import org.apache.beam.runners.spark.coders.SparkRunnerKryoRegistrator;
 import org.apache.beam.runners.spark.translation.SparkContextFactory;
 import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.PipelineResult;
+import org.apache.beam.sdk.runners.TransformHierarchy;
+import org.apache.hop.beam.core.transform.RowBlocks;
 import org.apache.hop.beam.engines.BeamPipelineEngine;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -58,6 +61,10 @@ public class BeamSparkPipelineEngine extends BeamPipelineEngine
   @Override
   protected PipelineResult runPipeline(Pipeline pipeline) {
     SparkPipelineOptions options = pipeline.getOptions().as(SparkPipelineOptions.class);
+    if (hasRowBlocks(pipeline)) {
+      // Beam keeps a group in memory by default, and here one group can hold every row
+      options.setPreferGroupByKeyToHandleHugeValues(true);
+    }
     ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
     try {
       // As SparkRunner does before it creates the context: the fat jar to give to the cluster
@@ -82,6 +89,25 @@ public class BeamSparkPipelineEngine extends BeamPipelineEngine
       runEnded();
       throw e;
     }
+  }
+
+  /**
+   * Whether a transform of the pipeline gets its rows in {@link RowBlocks}: all of them in one
+   * group, or in a fixed number of groups, which grow with the number of rows.
+   */
+  static boolean hasRowBlocks(Pipeline pipeline) {
+    AtomicBoolean found = new AtomicBoolean();
+    pipeline.traverseTopologically(
+        new Pipeline.PipelineVisitor.Defaults() {
+          @Override
+          public CompositeBehavior enterCompositeTransform(TransformHierarchy.Node node) {
+            if (node.getTransform() instanceof RowBlocks) {
+              found.set(true);
+            }
+            return CompositeBehavior.ENTER_TRANSFORM;
+          }
+        });
+    return found.get();
   }
 
   /**
