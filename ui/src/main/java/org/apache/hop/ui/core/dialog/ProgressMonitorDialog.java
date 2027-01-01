@@ -57,6 +57,7 @@ public class ProgressMonitorDialog {
   private boolean isCancelled;
   private volatile InvocationTargetException targetException;
   private volatile InterruptedException interruptedException;
+  private volatile boolean workEnded;
 
   public ProgressMonitorDialog(Shell parent) {
     this.parent = parent;
@@ -195,6 +196,11 @@ public class ProgressMonitorDialog {
       // Callers that forget monitor.done() must not leave the modal dialog up forever.
       // dispose() is idempotent, so callers that do call done() are unaffected.
       dispose();
+      workEnded = true;
+      // The event loop may sleep on a shell that done() disposed already
+      if (display != null && !display.isDisposed()) {
+        display.wake();
+      }
     }
   }
 
@@ -205,12 +211,20 @@ public class ProgressMonitorDialog {
         dispose();
         throwFailure();
       }
-      if (!display.readAndDispatch()) {
-        display.sleep();
-      }
+      dispatchOrSleep();
     }
-    // The worker may dispose the shell from its finally before this loop re-checks the flags.
+    // A work that calls monitor.done() closes the shell before it ends: its failure is only known
+    // once it has ended. The events are still dispatched, for a work that calls syncExec.
+    while (!workEnded && !display.isDisposed()) {
+      dispatchOrSleep();
+    }
     throwFailure();
+  }
+
+  private void dispatchOrSleep() {
+    if (!display.readAndDispatch()) {
+      display.sleep();
+    }
   }
 
   /** Throws what the work ended with, if it did not end normally. */
