@@ -1,0 +1,20 @@
+{
+  "name": "0057-pipeline-log",
+  "enabled": true,
+  "loggingParentsOnly": false,
+  "pipelineFilename": "${PROJECT_HOME}/0057-pipeline-log-writer.hpl",
+  "executingAtStart": true,
+  "executingPeriodically": false,
+  "intervalInSeconds": "30",
+  "executingAtEnd": true,
+  "logLevel": "BASIC",
+  "pipelinesToLog": [
+    {
+      "pipelineToLogFilename": "${PROJECT_HOME}/0057-pipeline-log.hpl"
+    },
+    {
+      "pipelineToLogFilename": "${PROJECT_HOME}/_spark_map_partitions.hpl"
+    }
+  ],
+  "failParentOnLoggingFailure": true
+}

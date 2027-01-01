@@ -18,6 +18,7 @@
 package org.apache.hop.beam.engines;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -43,6 +44,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engine.PipelineEngineFactory;
+import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.joda.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +55,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
 
   static final List<String> FIRED = new CopyOnWriteArrayList<>();
+
+  /** Per pipeline that ran a transform on a worker: whether it was marked as engine-internal. */
+  static final List<Boolean> WORKER_PIPELINES_INTERNAL = new CopyOnWriteArrayList<>();
 
   /** Notes which extension point fired, for a run of the pipeline named "extension-points". */
   private abstract static class Recorder implements IExtensionPoint<IPipelineEngine<PipelineMeta>> {
@@ -79,6 +84,18 @@ class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
   public static class PrepareExecutionXp extends Recorder {
     public PrepareExecutionXp() {
       super("PipelinePrepareExecution");
+    }
+
+    @Override
+    public void callExtensionPoint(
+        ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> engine) {
+      super.callExtensionPoint(log, variables, engine);
+      if (engine instanceof LocalPipelineEngine) {
+        WORKER_PIPELINES_INTERNAL.add(
+            engine
+                .getExtensionDataMap()
+                .containsKey(Pipeline.EXTENSION_DATA_INTERNAL_PIPELINE_FLAG));
+      }
     }
   }
 
@@ -130,6 +147,7 @@ class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
           xp.getName(), ExtensionPointPluginType.class, ExtensionPoint.class);
     }
     FIRED.clear();
+    WORKER_PIPELINES_INTERNAL.clear();
   }
 
   @Test
@@ -148,6 +166,19 @@ class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
             "PipelineFinish",
             "PipelineCompleted"),
         FIRED);
+  }
+
+  /** Pipeline logs skip the pipelines that run the transforms on the workers: they are no run. */
+  @Test
+  void theWorkerPipelinesAreMarkedAsInternal() throws Exception {
+    PipelineMeta pipelineMeta =
+        BeamPipelineMetaUtil.generateWriteToLogPipelineMeta(
+            "worker-pipelines", "INPUT", "WriteToLog", "a row", metadataProvider);
+
+    createRunPipeline(variables, pipelineMeta);
+
+    assertFalse(WORKER_PIPELINES_INTERNAL.isEmpty());
+    assertFalse(WORKER_PIPELINES_INTERNAL.contains(false));
   }
 
   /**
@@ -224,6 +255,32 @@ class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
       assertEquals(0, engine.getErrors());
       assertEquals(Pipeline.STRING_STOPPED, engine.getStatusDescription());
     }
+  }
+
+  /** A pipeline log writes the status and the end date of a run that ended, not that it runs. */
+  @ParameterizedTest
+  @EnumSource(
+      value = PipelineResult.State.class,
+      names = {"DONE", "FAILED", "CANCELLED"})
+  void theListenersSeeHowTheRunEnded(PipelineResult.State state) throws Exception {
+    List<String> seen = new CopyOnWriteArrayList<>();
+    BeamPipelineEngine engine = asyncEngineEndingIn(state);
+    engine.addExecutionFinishedListener(
+        e ->
+            seen.add(
+                engine.getStatusDescription()
+                    + ", ended "
+                    + (engine.getExecutionEndDate() != null)));
+
+    engine.evaluatePipelineStatus();
+
+    String status =
+        switch (state) {
+          case DONE -> Pipeline.STRING_FINISHED;
+          case FAILED -> Pipeline.STRING_FINISHED_WITH_ERRORS;
+          default -> Pipeline.STRING_STOPPED;
+        };
+    assertEquals(List.of(status + ", ended true"), seen);
   }
 
   /**

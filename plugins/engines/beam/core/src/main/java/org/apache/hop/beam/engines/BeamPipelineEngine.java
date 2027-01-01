@@ -1164,6 +1164,10 @@ public abstract class BeamPipelineEngine extends Variables
         // refresh
         logChannel.logError("Unable to read the final metrics of the Beam run: " + e.getMessage());
       }
+      // The listeners, a pipeline log for example, see how the run ended and when
+      executionEndDate = new Date();
+      setEndStatus();
+
       ExtensionPointHandler.callExtensionPoint(
           logChannel, this, HopExtensionPoint.PipelineFinish.id, this);
 
@@ -1174,21 +1178,9 @@ public abstract class BeamPipelineEngine extends Variables
         }
       }
 
-      // Make sure we capture this moment in time correctly.
-      //
       setRunning(false);
-      if (isStopped() && getErrors() == 0) {
-        status = ComponentExecutionStatus.STATUS_STOPPED;
-        statusDescription = Pipeline.STRING_STOPPED;
-      } else {
-        status = ComponentExecutionStatus.STATUS_FINISHED;
-        if (getErrors() > 0) {
-          statusDescription = Pipeline.STRING_FINISHED_WITH_ERRORS;
-        } else {
-          statusDescription = Pipeline.STRING_FINISHED;
-        }
-      }
-      executionEndDate = new Date();
+      // Again: a listener can have added an error
+      setEndStatus();
 
       // Now the status and everything else is set correctly. We've completed the pipeline.
       //
@@ -1201,6 +1193,18 @@ public abstract class BeamPipelineEngine extends Variables
     } finally {
       completionPending = false;
       runEnded();
+    }
+  }
+
+  /** The status of a run that ended, from its errors and whether it was stopped. */
+  private void setEndStatus() {
+    if (isStopped() && getErrors() == 0) {
+      status = ComponentExecutionStatus.STATUS_STOPPED;
+      statusDescription = Pipeline.STRING_STOPPED;
+    } else {
+      status = ComponentExecutionStatus.STATUS_FINISHED;
+      statusDescription =
+          getErrors() > 0 ? Pipeline.STRING_FINISHED_WITH_ERRORS : Pipeline.STRING_FINISHED;
     }
   }
 

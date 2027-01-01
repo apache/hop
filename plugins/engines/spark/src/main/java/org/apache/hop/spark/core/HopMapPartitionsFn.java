@@ -713,6 +713,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
           new LocalPipelineEngine(pipelineMeta, variables, miniPipelineParent(parentLogChannelId));
       // The run on the client reports this transform: this partition's pipeline reports nothing
       LineageSinkRoutes.reportedByEngine(pipeline);
+      // It is no run of its own either: pipeline logs log the run, not the transforms of it
+      pipeline.getExtensionDataMap().put(Pipeline.EXTENSION_DATA_INTERNAL_PIPELINE_FLAG, "Y");
       pipeline.setPipelineType(PipelineMeta.PipelineType.SingleThreaded);
       pipeline.setMetadataProvider(metadataProvider);
       // The driver did the once-per-run work (truncate, create table ...) before the job: this

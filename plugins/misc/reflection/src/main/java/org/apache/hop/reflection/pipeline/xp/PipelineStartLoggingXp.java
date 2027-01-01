@@ -53,16 +53,14 @@ public class PipelineStartLoggingXp implements IExtensionPoint<IPipelineEngine<P
 
   @Override
   public void callExtensionPoint(
-      ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> engine)
+      ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> pipeline)
       throws HopException {
-    // Works on the transforms of Hop's own pipeline engine: Spark, Beam ... have none
-    if (!(engine instanceof Pipeline pipeline)) {
-      return;
-    }
-
-    // Prevent recursive logging of the logging pipeline
+    // Prevent recursive logging of the logging pipeline, and skip the pipelines an engine makes
+    // for itself: Beam and Spark run every transform in one on their workers
     //
-    if (pipeline.getExtensionDataMap().get(PIPELINE_LOGGING_FLAG) != null) {
+    if (pipeline.getExtensionDataMap().get(PIPELINE_LOGGING_FLAG) != null
+        || pipeline.getExtensionDataMap().get(Pipeline.EXTENSION_DATA_INTERNAL_PIPELINE_FLAG)
+            != null) {
       return;
     }
 
