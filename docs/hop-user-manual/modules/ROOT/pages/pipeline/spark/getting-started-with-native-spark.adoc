@@ -544,7 +544,7 @@ These use Spark Dataset APIs on the driver graph (no per-row Hop mini-pipeline f
 |`groupBy` + aggregations (SUM, AVG, MIN, MAX, COUNTs, FIRST/LAST, …)
 
 |Merge Join
-|`Dataset.join` (inner / left / right / full outer)
+|`Dataset.join` (inner / left / right / full outer). The rows come out in no particular order, see xref:pipeline/transforms/mergejoin.adoc#_native_spark[Merge join]
 
 |Unique Rows
 |`dropDuplicates` (optional count via groupBy)

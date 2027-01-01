@@ -24,6 +24,8 @@ import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.pipel
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.rows;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.transform;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,8 +58,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Merge join gives the rows of Hop's local engine, in its order, for every join type: null and
- * empty keys equal, every left row of a key with every right row of it. It reads its inputs once.
+ * Merge join gives the rows of Hop's local engine for every join type: null and empty keys equal,
+ * every left row of a key with every right row of it. Spark gives them in no particular order, so
+ * the tests sort them. It reads its inputs once and doesn't sort its output.
  */
 class SparkMergeJoinHandlerTest {
 
@@ -134,8 +137,37 @@ class SparkMergeJoinHandlerTest {
               pipelineMeta,
               all.filter(functions.col("side").equalTo("L")),
               all.filter(functions.col("side").equalTo("R")));
-      assertEquals(expected, NativeTransformHarness.text(joined.collectAsList()), joinType);
+      assertSameRows(expected, joined, joinType);
     }
+  }
+
+  private static void assertSameRows(List<String> expected, Dataset<Row> joined, String joinType)
+      throws Exception {
+    assertEquals(
+        expected.stream().sorted().toList(),
+        NativeTransformHarness.text(joined.collectAsList()).stream().sorted().toList(),
+        joinType);
+  }
+
+  /** No sort of all rows after the join: that would shuffle every joined row once more. */
+  @Test
+  void doesNotSortItsOutput() throws Exception {
+    Dataset<Row> all = rows(INPUT, KEYS.length, 3, SparkMergeJoinHandlerTest::row);
+    for (String joinType : MergeJoinMeta.joinTypes) {
+      String plan = join(mergeJoin(joinType), all, all).queryExecution().optimizedPlan().toString();
+      assertFalse(plan.contains("Sort ["), joinType + ":\n" + plan);
+    }
+  }
+
+  /** Spark picks the join: a side with a few rows goes to every task instead of a shuffle. */
+  @Test
+  void aSmallSideIsBroadcast() throws Exception {
+    Dataset<Row> small =
+        NativeTransformHarness.spark()
+            .createDataFrame(List.of(RowFactory.create("S", "a", 1L)), INPUT);
+    Dataset<Row> large = rows(INPUT, 1000, 4, i -> row(i % KEYS.length));
+    String plan = join(mergeJoin("INNER"), large, small).queryExecution().executedPlan().toString();
+    assertTrue(plan.contains("BroadcastHashJoin"), plan);
   }
 
   private static final StructType KEY_AND_ID =
@@ -166,9 +198,9 @@ class SparkMergeJoinHandlerTest {
                   injector("right", rightMetadata, "k", "String", "id", "Integer")),
               transform("join", "MergeJoin", meta));
       meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
-      assertEquals(
+      assertSameRows(
           localRows(pipelineMeta, "join", Map.of("left", left, "right", right)),
-          NativeTransformHarness.text(join(pipelineMeta, left, right).collectAsList()),
+          join(pipelineMeta, left, right),
           joinType);
     }
   }
@@ -229,7 +261,7 @@ class SparkMergeJoinHandlerTest {
 
   /**
    * Neither side is read twice, also when the other side is a few rows of a known size, such as a
-   * small file: one Spark would rather broadcast.
+   * small file: one Spark broadcasts.
    */
   @Test
   void readsItsInputsOnce() throws Exception {

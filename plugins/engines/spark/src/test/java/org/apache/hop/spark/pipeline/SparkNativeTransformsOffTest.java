@@ -306,7 +306,8 @@ class SparkNativeTransformsOffTest {
     pipelineMeta.addPipelineHop(new PipelineHopMeta(right, join));
     then(pipelineMeta, join, "out", "Dummy", new DummyMeta());
     meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
-    assertAsTheLocalEngine(pipelineMeta, true, true);
+    // A Spark join gives its rows in no particular order
+    assertAsTheLocalEngine(pipelineMeta, true, false);
     assertAsTheLocalEngine(pipelineMeta, false, true);
   }
 }

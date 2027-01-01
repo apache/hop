@@ -43,6 +43,14 @@ Join options include INNER, LEFT OUTER, RIGHT OUTER, and FULL OUTER.
 For guidance on preventing deadlocks when using the Merge Join transform, refer to this how-to guide: 
 **xref:how-to-guides/avoiding-deadlocks.adoc[Avoiding deadlocks]**
 
+=== Native Spark
+
+On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark engine] this transform runs as a Spark join. The rows are the same as on the local engine: null keys match each other, and an empty String counts as null.
+
+* The input doesn't have to be sorted. You can leave out Sort rows transforms that are only there for the join.
+* The joined rows come out in no particular order. When a later transform or an output file needs them in an order, add a xref:pipeline/transforms/sort.adoc[Sort rows] after the join.
+* Spark chooses how to join. When one side is small, it sends that side to every task instead of shuffling both sides. The Spark setting `spark.sql.autoBroadcastJoinThreshold` is the size limit, 10 MB by default.
+
 == Samples
 
 The samples project has `transforms/merge-join-basic.hpl`, which joins two Data grids on `id` with an inner, a left outer, a right outer and a full outer join, which return 5, 7, 8 and 10 rows.
