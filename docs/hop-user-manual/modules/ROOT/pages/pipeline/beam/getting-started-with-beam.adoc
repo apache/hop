@@ -189,6 +189,7 @@ The number from xref:pipeline/specify-copies.adoc[Specify copies] does not set t
 On Beam, including Flink, a numeric copy count is not a thread count.
 A transform with a xref:pipeline/partitioning.adoc#supported-engines[partition schema] runs once per partition of the schema, on the rows of that partition.
 The copies field carries the `SINGLE_BEAM` and `BATCH` flags described below.
+A transform without input runs once, except xref:pipeline/transforms/tableinput.adoc#parallel-reading-engines[Table input] with partition options or a query per copy or partition: it runs once per partition or copy.
 
 === Beam specific transforms
 

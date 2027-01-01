@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<pipeline>
+  <info>
+    <name>0056-parallel-table-input</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Table inputs that several readers share, every way to split the read</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+      <parameter>
+        <name>NR_COPIES</name>
+        <default_value>4</default_value>
+        <description>The number of copies that share a read</description>
+      </parameter>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/25 00:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/25 00:00:00.000</modified_date>
+  </info>
+  <notepads/>
+  <order>
+    <hop>
+      <from>copies</from>
+      <to>rows per reader</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>copies fields</from>
+      <to>rows per reader</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>ranges</from>
+      <to>rows per reader</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>partitions</from>
+      <to>rows per reader</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>limit</from>
+      <to>rows per reader</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>copies</name>
+    <type>TableInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>${NR_COPIES}</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>h2-file</connection>
+    <sql>SELECT 'copies' AS SRC, id AS ID, ${Internal.Transform.CopyNr} AS READER
+FROM parallel_source
+WHERE MOD(id, ${NR_COPIES}) = ${Internal.Transform.CopyNr}</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>Y</variables_active>
+    <use_named_parameters>N</use_named_parameters>
+    <specify_fields>N</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>80</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>copies fields</name>
+    <type>TableInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>${NR_COPIES}</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>h2-file</connection>
+    <sql>SELECT 'copies fields' AS SRC, id AS ID, ${Internal.Transform.CopyNr} AS READER
+FROM parallel_source
+WHERE MOD(id, ${NR_COPIES}) = ${Internal.Transform.CopyNr}</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>Y</variables_active>
+    <use_named_parameters>N</use_named_parameters>
+    <specify_fields>Y</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <fields>
+      <field>
+        <name>SRC</name>
+        <type>String</type>
+      </field>
+      <field>
+        <name>ID</name>
+        <type>Integer</type>
+      </field>
+      <field>
+        <name>READER</name>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>176</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>ranges</name>
+    <type>TableInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>h2-file</connection>
+    <sql>SELECT 'ranges' AS SRC, id AS ID, ${Internal.Transform.CopyNr} AS READER
+FROM parallel_source</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>Y</variables_active>
+    <use_named_parameters>N</use_named_parameters>
+    <specify_fields>Y</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <fields>
+      <field>
+        <name>SRC</name>
+        <type>String</type>
+      </field>
+      <field>
+        <name>ID</name>
+        <type>Integer</type>
+      </field>
+      <field>
+        <name>READER</name>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <jdbc_partition_column>ID</jdbc_partition_column>
+    <jdbc_lower_bound>0</jdbc_lower_bound>
+    <jdbc_upper_bound>1000</jdbc_upper_bound>
+    <jdbc_num_partitions>4</jdbc_num_partitions>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>272</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>partitions</name>
+    <type>TableInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>ModPartitioner</method>
+      <schema_name>four-readers</schema_name>
+      <field_name>ID</field_name>
+    </partitioning>
+    <connection>h2-file</connection>
+    <sql>SELECT 'partitions' AS SRC, id AS ID, ${Internal.Transform.CopyNr} AS READER
+FROM parallel_source
+WHERE CONCAT('p', MOD(id, 4)) = '${Internal.Transform.Partition.ID}'</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>Y</variables_active>
+    <use_named_parameters>N</use_named_parameters>
+    <specify_fields>N</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>368</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>limit</name>
+    <type>TableInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>h2-file</connection>
+    <sql>SELECT 'limit' AS SRC, id AS ID, ${Internal.Transform.CopyNr} AS READER
+FROM parallel_source</sql>
+    <limit>10</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>Y</variables_active>
+    <use_named_parameters>N</use_named_parameters>
+    <specify_fields>Y</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <fields>
+      <field>
+        <name>SRC</name>
+        <type>String</type>
+      </field>
+      <field>
+        <name>ID</name>
+        <type>Integer</type>
+      </field>
+      <field>
+        <name>READER</name>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <jdbc_partition_column>ID</jdbc_partition_column>
+    <jdbc_lower_bound>0</jdbc_lower_bound>
+    <jdbc_upper_bound>1000</jdbc_upper_bound>
+    <jdbc_num_partitions>4</jdbc_num_partitions>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>464</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>rows per reader</name>
+    <type>TableOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>h2-file</connection>
+    <schema/>
+    <table>parallel_target</table>
+    <commit>100</commit>
+    <truncate>Y</truncate>
+    <only_when_have_rows>N</only_when_have_rows>
+    <ignore_errors>N</ignore_errors>
+    <use_batch>Y</use_batch>
+    <specify_fields>Y</specify_fields>
+    <partitioning_enabled>N</partitioning_enabled>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <return_keys>N</return_keys>
+    <fields>
+      <field>
+        <column_name>SRC</column_name>
+        <stream_name>SRC</stream_name>
+      </field>
+      <field>
+        <column_name>ID</column_name>
+        <stream_name>ID</stream_name>
+      </field>
+      <field>
+        <column_name>READER</column_name>
+        <stream_name>READER</stream_name>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>416</xloc>
+      <yloc>272</yloc>
+    </GUI>
+  </transform>
+</pipeline>

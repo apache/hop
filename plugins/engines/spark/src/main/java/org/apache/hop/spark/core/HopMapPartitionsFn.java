@@ -29,6 +29,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.ConcurrentQueueRowSet;
 import org.apache.hop.core.Const;
@@ -67,6 +68,7 @@ import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.RowAdapter;
+import org.apache.hop.pipeline.transform.SourceReaders;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
@@ -162,6 +164,12 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
   public void setTargetRowMetaJsons(List<String> targetRowMetaJsons) {
     this.targetRowMetaJsons = targetRowMetaJsons;
   }
+
+  /**
+   * The readers of a transform without input: the partition holds the number of the reader it runs.
+   * Null for a transform that reads rows, or reads alone.
+   */
+  @Setter private SourceReaders sourceReaders;
 
   /**
    * The error handling of the transform: where its rows with errors go and which fields describe
@@ -417,6 +425,16 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
             ? (StructType) DataType.fromJson(inputSchemaJson)
             : new StructType();
     return run(input, (in, out) -> new InternalPartitionCodec(in, inputSchema, out));
+  }
+
+  /** The number of the reader a partition of a shared source runs: its one row holds it. */
+  private static int readerNr(Iterator<?> input) throws HopException {
+    // Not next() alone: Spark's generated iterators only fetch a row in hasNext()
+    if (!input.hasNext()) {
+      throw new HopException("The partition of a source reader has no reader number");
+    }
+    Object row = input.next();
+    return row instanceof InternalRow internalRow ? internalRow.getInt(0) : ((Row) row).getInt(0);
   }
 
   /** How the rows of a partition become Hop rows, and Hop rows Spark rows. */
@@ -718,6 +736,10 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       // The driver did the once-per-run work (truncate, create table ...) before the job: this
       // partition only flags the transforms it prepared (Internal.Pipeline.PreparedOnceTransforms)
       pipeline.setPreparingTransformsOnce(false);
+      // From the row, not the number of the partition: in a union Spark numbers those on
+      SourceReaders.Reader sourceReader =
+          sourceReaders == null ? null : sourceReaders.reader(readerNr(input));
+      pipeline.setSourceReader(sourceReader);
       pipeline
           .getPipelineRunConfiguration()
           .setName("spark-transform-local (" + transformName + ")");
@@ -941,6 +963,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       // Init calls setInternalVariables() with log-channel UUID / copy 0: re-apply the partition
       // scope so ${Internal.Transform.*} works, and mark the transforms as running in bundles.
       applySparkParallelFileContext(pipeline, transformName, copyNr);
+      if (sourceReader != null) {
+        sourceReader.setVariables(mainTransform);
+      }
 
       pipeline.startThreads();
 

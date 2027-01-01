@@ -96,6 +96,12 @@ If `processRow()` never calls `getRow()` — Generate Rows, Data Grid, a file re
 Verify adds a comment on those instances.
 The add-transform dialog and palette add the `pipeline source` search keyword for plugins that start without input at default settings.
 
+`getSourceReaders(IVariables variables, int copies)`::
+Native Spark and Beam run a transform without input once, on one worker.
+If several copies of your transform can each read their own share of the source, return how many: the engines then start that many readers, and each sees its number in `getCopy()` and `Internal.Transform.CopyNr`, and their count in `getTransformMeta().getCopies(this)`.
+Return more than 1 only when the readers together read exactly what the transform reads on the local engine.
+Table input does this for its JDBC partitions, and for a query that uses the copy number.
+
 `init()` / `processRow()` / `dispose()` on the transform::
 `init()` opens what needs opening and returns false to fail the pipeline.
 `processRow()` handles one row and returns false when there is nothing left to do; it is called repeatedly until it does.

@@ -58,6 +58,7 @@ import org.apache.hop.beam.core.util.HopBeamUtil;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.pipeline.RebalancePartitioner;
+import org.apache.hop.pipeline.transform.SourceReaders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -137,6 +138,12 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
     this.partitionerXml = partitionerXml;
     this.partitionIds = ids;
   }
+
+  /**
+   * The readers of a transform without input: the input holds the number of each reader, and the
+   * transform runs once for every one. Null for a transform that reads rows, or reads alone.
+   */
+  @Getter @Setter protected SourceReaders sourceReaders;
 
   // Execution information vectors
   protected String runConfigName;
@@ -312,6 +319,7 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       }
 
       transformFn.setPerBundle(perBundle);
+      transformFn.setSourceReaders(sourceReaders);
 
       ParDo.SingleOutput<HopRow, HopRow> parDoTransformFn = ParDo.of(transformFn);
 

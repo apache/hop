@@ -19,7 +19,6 @@ package org.apache.hop.spark.pipeline.handler;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +32,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
+import org.apache.hop.pipeline.transform.SourceReaders;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.apache.hop.spark.core.HopMapPartitionsFn;
@@ -521,7 +521,14 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
 
     Dataset<Row> source;
     boolean oneOrderedStream = false;
-    if (inputTransform) {
+    // A source that several readers can share runs once per reader, each in its own partition
+    SourceReaders readers =
+        inputTransform && infoNames.isEmpty() ? SourceReaders.of(transformMeta, variables) : null;
+    boolean sharedSource = readers != null && readers.isAssigned();
+    if (sharedSource) {
+      mapFn.setSourceReaders(readers);
+      source = sourceReaderNumbers(spark, readers);
+    } else if (inputTransform) {
       // One empty row / one partition to drive source transforms (e.g. Row Generator)
       // or pure multi-info transforms with no main hop
       StructType emptySchema =
@@ -550,7 +557,8 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     mapFn.setParallelCopy(isParallelCopy(inputTransform, oneOrderedStream, runMode));
     Dataset<Row> taggedOrPlain;
     if (runMode == SparkRunMode.DRIVER_ONLY) {
-      taggedOrPlain = runOnDriver(log, transformMeta, spark, source, mapFn, mapPartitionsSchema);
+      taggedOrPlain =
+          runOnDriver(log, transformMeta, spark, source, mapFn, mapPartitionsSchema, sharedSource);
     } else {
       taggedOrPlain =
           runConfiguration == null || runConfiguration.isInternalRowConversion()
@@ -572,7 +580,8 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       }
     }
     int sourcePartitions = sourcePartitions(variables, runConfiguration);
-    if ((inputTransform || oneOrderedStream) && sourcePartitions > 1) {
+    if (((inputTransform && !(sharedSource && readers.count() > 1)) || oneOrderedStream)
+        && sourcePartitions > 1) {
       // A source runs once, in one partition: spread its rows so the transforms after it run in
       // parallel. In order: partition 1 holds the first rows, partition 2 the next ..., so a
       // transform that relies on the order of a file (a merge join on a sorted file) still sees
@@ -710,6 +719,21 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     internalRowsUnavailable = false;
   }
 
+  /** One partition per reader of a source, with the number of the reader in its one row. */
+  // The JavaSparkContext only wraps the running SparkContext: closing it would stop Spark
+  @SuppressWarnings("java:S2095")
+  static Dataset<Row> sourceReaderNumbers(SparkSession spark, SourceReaders readers) {
+    StructType schema =
+        new StructType()
+            .add("_spark_hop_reader", org.apache.spark.sql.types.DataTypes.IntegerType, false);
+    List<Row> numbers = new ArrayList<>();
+    for (int nr = 0; nr < readers.count(); nr++) {
+      numbers.add(RowFactory.create(nr));
+    }
+    return spark.createDataFrame(
+        new JavaSparkContext(spark.sparkContext()).parallelize(numbers, numbers.size()), schema);
+  }
+
   /** Column that numbers the rows of a source while they are spread over partitions. */
   static final String ROW_NR_COLUMN = "__hop_source_row_nr";
 
@@ -818,7 +842,8 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       SparkSession spark,
       Dataset<Row> source,
       HopMapPartitionsFn mapFn,
-      StructType mapPartitionsSchema)
+      StructType mapPartitionsSchema,
+      boolean runPerRow)
       throws HopException {
     try {
       List<Row> inputRows = source.collectAsList();
@@ -833,10 +858,14 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
                 + "). Prefer DISTRIBUTED for high-volume data.");
       }
 
-      Iterator<Row> outputIterator = mapFn.call(inputRows.iterator());
       List<Row> outputRows = new ArrayList<>();
-      while (outputIterator.hasNext()) {
-        outputRows.add(outputIterator.next());
+      if (runPerRow) {
+        // The readers of a source, one after the other
+        for (Row inputRow : inputRows) {
+          mapFn.call(List.of(inputRow).iterator()).forEachRemaining(outputRows::add);
+        }
+      } else {
+        mapFn.call(inputRows.iterator()).forEachRemaining(outputRows::add);
       }
       log.logBasic(
           "DRIVER_ONLY transform '"

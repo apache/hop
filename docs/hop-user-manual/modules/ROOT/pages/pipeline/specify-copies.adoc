@@ -45,6 +45,8 @@ The xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[
 Its parallelism comes from Spark partitions.
 See xref:pipeline/spark/getting-started-with-native-spark.adoc[Getting started with the native Spark pipeline engine].
 
+On native Spark and Beam, xref:pipeline/transforms/tableinput.adoc#parallel-reading-engines[Table input] does use the number, when its query reads a different part of the table in every copy.
+
 == Changing the number of copies for a transform
 
 Click on a transform's icon and click on the `Specify copies` icon in the pop-up dialog.

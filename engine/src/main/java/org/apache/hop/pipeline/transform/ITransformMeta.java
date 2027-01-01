@@ -433,6 +433,25 @@ public interface ITransformMeta extends ILegacyXml {
   }
 
   /**
+   * How many readers can share the work of this transform when it has no input. The local engine
+   * starts the copies the user asks for. An engine that spreads its work over a cluster (native
+   * Spark, Beam) runs a transform without input once, unless it says here that several readers each
+   * read their own share: it then starts that many, and each one gets its copy number ({@code
+   * Internal.Transform.CopyNr}) and the number of copies.
+   *
+   * <p>Return more than 1 only when the readers together read exactly what the transform reads on
+   * the local engine.
+   *
+   * @param variables the variables of the run
+   * @param copies the number of copies set on the transform, or of the partitions of its schema
+   * @return the number of readers, 1 by default
+   * @throws HopException when the settings that decide it can't be read
+   */
+  default int getSourceReaders(IVariables variables, int copies) throws HopException {
+    return 1;
+  }
+
+  /**
    * Whether this instance can produce output with no incoming hops. Used by pipeline Verify (a
    * comment on the transform), the add-transform dialog and palette ({@code pipeline source}
    * keyword), canvas tooltips, and documentation.

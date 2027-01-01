@@ -65,6 +65,8 @@ Which partition a key ends up on can differ from the local engine; that the rows
 A partitioned transform after one that is partitioned the same way keeps its rows where they are, without a second shuffle.
 See xref:pipeline/specify-copies.adoc#supported-engines[Specify copies] for the same limit on the copy count.
 
+On native Spark and Beam, a partitioned xref:pipeline/transforms/tableinput.adoc#parallel-reading-engines[Table input] runs once per partition of its schema when its query, or the name of its connection, uses the partition.
+
 NOTE: This page is about routing rows to transform copies.
 It is not the table or file split some transforms do from a field value, such as xref:pipeline/transforms/tableoutput.adoc[Table output].
 That option belongs to the transform and still runs wherever the transform itself is supported.
