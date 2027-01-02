@@ -45,13 +45,15 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
  * #tools(McpJsonMapper)} to one client, or {@link #forCallers(McpJsonMapper)} to callers that each
  * see only their own proposals.
  *
- * <p>A scope is left out when there is nothing to serve it with: the propose and apply scopes need
- * a project, and the apply scope needs the propose scope. {@code getScopes()} gives the scopes that
- * are served. Only the read tools of a harvest (list_nodes, get_node, search_nodes) need a
+ * <p>A scope is left out when there is nothing to serve it with: the propose, apply and run scopes
+ * need a project, and the apply scope needs the propose scope. {@code getScopes()} gives the scopes
+ * that are served. Only the read tools of a harvest (list_nodes, get_node, search_nodes) need a
  * knowledge store: without one, the read scope offers get_metadata_schema, and in a project
  * validate_file, list_executions and get_execution.
+ *
+ * <p>With the run scope, close the tool set when you are done: that stops what it still runs.
  */
-public final class McpToolSet {
+public final class McpToolSet implements AutoCloseable {
   /** The scopes that are served, in the order of {@link McpScope}. */
   @Getter private final Set<McpScope> scopes;
 
@@ -61,6 +63,7 @@ public final class McpToolSet {
   private final McpReadTools readTools;
   private final McpProposeTools proposeTools;
   private final McpApplyTools applyTools;
+  private final McpRunTools runTools;
 
   /**
    * @param scopes the scopes to serve
@@ -76,7 +79,8 @@ public final class McpToolSet {
    * @param proposals where the proposals are kept; null for a new store with the default expiry
    * @param knowledgeStore the knowledge store a harvest wrote, or null to leave the tools of the
    *     harvest out. The caller opens and closes it.
-   * @param log where applied proposals are logged; null for the general log channel
+   * @param log where applied proposals, and what is started and stopped, are logged; null for the
+   *     general log channel
    * @param agentTools the agent tools to serve next to the server's own; null for those of this
    *     plugin and every other plugin in the plugin registry (see {@link McpAgentTools})
    */
@@ -126,6 +130,10 @@ public final class McpToolSet {
         asked.contains(McpScope.APPLY) && proposeTools != null
             ? new McpApplyTools(proposeTools, logging)
             : null;
+    runTools =
+        asked.contains(McpScope.RUN) && project
+            ? new McpRunTools(home, excludedFiles, variables, metadataProvider, redacting, logging)
+            : null;
     if (asked.contains(McpScope.READ)) {
       // Files are validated only in a project: their paths are relative to its home
       McpValidateTools validateTools =
@@ -149,6 +157,9 @@ public final class McpToolSet {
     if (applyTools != null) {
       served.add(McpScope.APPLY);
     }
+    if (runTools != null) {
+      served.add(McpScope.RUN);
+    }
     this.scopes = Collections.unmodifiableSet(served);
   }
 
@@ -164,12 +175,15 @@ public final class McpToolSet {
     if (applyTools != null) {
       tools.addAll(applyTools.specifications(jsonMapper));
     }
+    if (runTools != null) {
+      tools.addAll(runTools.specifications(jsonMapper));
+    }
     return tools;
   }
 
   /**
-   * The tools per scope, for callers that each see only the proposals they made: over HTTP, with
-   * the subject of an access token as the caller.
+   * The tools per scope, for callers that each see only the proposals they made, and stop only what
+   * they started: over HTTP, with the subject of an access token as the caller.
    */
   public Map<McpScope, McpCallerTools> forCallers(McpJsonMapper jsonMapper) {
     Map<McpScope, McpCallerTools> tools = new EnumMap<>(McpScope.class);
@@ -182,7 +196,18 @@ public final class McpToolSet {
     if (applyTools != null) {
       tools.put(McpScope.APPLY, new McpCallerProposeTools(applyTools, jsonMapper));
     }
+    if (runTools != null) {
+      tools.put(McpScope.RUN, new McpCallerRunTools(runTools, jsonMapper));
+    }
     return tools;
+  }
+
+  /** Stop the pipelines and workflows that callers started, and wait a moment for them. */
+  @Override
+  public void close() {
+    if (runTools != null) {
+      runTools.close();
+    }
   }
 
   /** What the server tells a client about these tools when it connects. */

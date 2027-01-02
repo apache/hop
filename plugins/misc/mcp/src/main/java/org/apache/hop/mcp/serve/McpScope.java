@@ -33,7 +33,10 @@ public enum McpScope {
   PROPOSE("hop.propose"),
 
   /** Apply or reject the proposals of the propose scope: applying writes them to the project. */
-  APPLY("hop.apply");
+  APPLY("hop.apply"),
+
+  /** Start pipelines and workflows of the active project, and stop those that were started. */
+  RUN("hop.run");
 
   private final String tokenScope;
 

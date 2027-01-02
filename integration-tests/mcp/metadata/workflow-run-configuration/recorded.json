@@ -1,0 +1,10 @@
+{
+  "engineRunConfiguration": {
+    "Local": {
+      "safe_mode": false
+    }
+  },
+  "name": "recorded",
+  "description": "Runs workflows locally and records their executions, for the tools that read them",
+  "executionInfoLocationName": "executions"
+}

@@ -151,10 +151,12 @@ The scopes of the token decide which tools the caller sees and may call, within 
 |Read tools|`hop.read`
 |Propose tools|`hop.propose`
 |Apply tools|`hop.apply`
+|Run tools|`hop.run`
 |===
 
 Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, and `apply_proposal` and `reject_proposal` only take those, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
-A token that names neither can't propose or apply.
+In the same way, `stop_execution` only stops what the caller started.
+A token that names neither can't propose, apply or start anything.
 To apply its own proposals, a caller needs both `hop.propose` and `hop.apply`.
 A caller keeps at most 100 proposals and the server at most 1000; the oldest goes first.
 
@@ -219,12 +221,16 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
+|Run tools|`start_execution`|Starts a pipeline or workflow of the project and returns the id of the execution. See <<_starting_and_stopping_executions>>.
+|Run tools|`stop_execution`|Stops an execution the caller started.
 |===
 
-*Read tools* is on by default, *Propose tools* and *Apply tools* are off.
+*Read tools* is on by default, *Propose tools*, *Apply tools* and *Run tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
 The read tools are read-only, and so are the propose tools that only look something up.
 Only the apply tools write to the pipelines, workflows and metadata of the project.
+Leave the read tools on next to the run tools: `get_execution` is one of them, and tells how an execution went.
+What `start_execution` starts can do anything Hop can.
 
 === Tools of other plugins
 
@@ -424,6 +430,54 @@ A call returns no more than 100,000 characters, and the first 4,000 of a longer 
 The log of a workflow holds what the pipelines and workflows it started logged, when they ran in the same process, including those of excluded files.
 This is a propose tool, not a read tool, because a log can quote settings and data, such as SQL, a URL or the rows of a Write to log transform.
 Its secrets are masked, see <<_redaction>>.
+
+=== Starting and stopping executions
+
+With *Run tools* on, a client can start a pipeline or workflow of the project with `start_execution`, for example to see whether a fix works.
+It runs in the process of `hop mcp serve`, as `hop run` would run it, from the file as it is now:
+
+[source,json]
+----
+{
+  "path": "subject/load-orders.hpl",
+  "runConfiguration": "local-audit",
+  "parameters": {"DAY": "2026-12-28"}
+}
+----
+
+`runConfiguration` is the name of a xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.adoc[pipeline] or xref:workflow/workflow-run-configurations/workflow-run-configurations.adoc[workflow run configuration] of the project; left out, it is the default one.
+It has to use the local engine, and to name an xref:metadata-types/execution-information-location.adoc[execution information location]: that is where `get_execution` reads how it went.
+Nothing is started when that location can't be read.
+When it doesn't show the execution, as with a full disk, a `note` says so: `stop_execution` can stop it then, but nothing tells how it goes.
+`parameters` are values for parameters the file declares.
+The execution gets the variables of the project, as in Hop GUI.
+
+The answer comes as soon as the execution is recorded, not when it ends:
+
+[source,json]
+----
+{
+  "id": "25919e44-c83d-49d6-8da8-eed20fca941e",
+  "location": "local-audit",
+  "type": "pipeline",
+  "path": "subject/load-orders.hpl",
+  "runConfiguration": "local-audit",
+  "running": true
+}
+----
+
+`running` is `false` when it has ended by then, such as when it couldn't start: `get_execution` tells why.
+
+`stop_execution` takes the `id` and stops the execution, as the stop button of Hop GUI does.
+Hop records a workflow that was stopped as _Stopped_, and a pipeline as _Finished_.
+
+A client can have 4 executions running at the same time, and the server 16.
+When the server ends, because the client closes it or by a signal, it stops them and waits up to 10 seconds for them.
+When it is killed they end with it, and what Hop recorded last can still say that they run.
+Hop logs who started and stopped what.
+
+Excluded files can't be started.
+A workflow that is started can still start one that is excluded: what a file does is up to the file.
 
 === Property keys of a plugin
 
@@ -690,6 +744,9 @@ What each scope gives:
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, this user manual, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
 * *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
+* *Run tools*: whatever the pipelines and workflows of the project do, on this machine and with the variables of the project, passwords included: write data, run SQL, scripts and programs, and reach other systems.
+With *Propose tools* and *Apply tools* on as well, the client can write what it runs.
+That gives it the same access as someone who works in Hop GUI on this machine, also to secrets that no tool shows.
 
 The files of the project are named by a path relative to the project home.
 A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a new metadata object that would leave its folder.
@@ -712,9 +769,11 @@ Programs read the same result without the notice as structured content (`structu
 The marks help an agent that heeds them; they don't stop one that doesn't.
 What doesn't depend on the agent:
 
-* Nothing is written without the *Apply tools*, which are off by default, and `apply_proposal` only writes a proposal that was made before.
+* No file of the project is written without the *Apply tools*, which are off by default, and `apply_proposal` only writes a proposal that was made before.
 The instructions ask the agent to apply one only once its user agreed, but Hop can't check that.
 Leave *Apply tools* off for an agent that works on a project others can edit: a person then makes each change they agree with, for example in Hop GUI.
+* Nothing is run without the *Run tools*, which are off by default, and only files that are in the project: a proposal can't be started before it is applied.
+Leave them off too for such an agent, or use a project that only has connections it may use.
 * Over HTTP each caller only sees and applies its own proposals.
 * The tools of other plugins run in Hop, with the rights of Hop, as every plugin does: the server limits what they return and propose, not what their code does.
 Install only plugins you trust.

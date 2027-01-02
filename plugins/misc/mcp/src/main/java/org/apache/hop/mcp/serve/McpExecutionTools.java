@@ -17,8 +17,10 @@
 
 package org.apache.hop.mcp.serve;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -32,7 +34,9 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.vfs2.FileName;
+import org.apache.commons.vfs2.FileNotFoundException;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.provider.UriParser;
 import org.apache.hop.core.exception.HopException;
@@ -99,6 +103,17 @@ public final class McpExecutionTools {
    * give an empty text then.
    */
   private static final int READ_LOG_CHARACTERS = 20_000_000;
+
+  /** How often a location is read when it can't be, as something writes to it, and how fast. */
+  private static final int READ_ATTEMPTS = 5;
+
+  private static final long READ_AGAIN_MILLIS = 100;
+
+  /** How long an execution is looked for: its file is gone for a moment while Hop saves it. */
+  private static final Duration FIND_WAIT = Duration.ofMillis(400);
+
+  /** An id that no execution has. */
+  private static final String NO_EXECUTION = "none";
 
   private static final String LOCATION = "location";
   private static final String ID = "id";
@@ -471,13 +486,54 @@ public final class McpExecutionTools {
   }
 
   /**
-   * Read from a location of the project: a copy of it, as a metadata provider in memory gives every
-   * call the same one, and another call would close it.
+   * Read from a location of the project. Hop can write to it meanwhile, and a file is empty or gone
+   * then for a moment: it is read again.
    *
    * <p>The settings of the location can be in what goes wrong there, such as the URL of a server,
    * so the client only gets the kind of error it was.
    */
   private <T> T read(String locationName, ExecutionInfoLocations.ILocationAction<T> action)
+      throws HopException {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return readOnce(locationName, action);
+      } catch (RefusedException e) {
+        throw e;
+      } catch (Exception e) {
+        if (attempt < READ_ATTEMPTS
+            && (ExceptionUtils.indexOfType(e, JsonProcessingException.class) >= 0
+                || ExceptionUtils.indexOfType(e, FileNotFoundException.class) >= 0)
+            && pause()) {
+          continue;
+        }
+        LogChannel.GENERAL.logError(
+            "Unable to read execution information location '" + locationName + "'", e);
+        throw new HopException(
+            "Unable to read execution information location '"
+                + locationName
+                + "' ["
+                + FailureClassifier.classify(e)
+                + "]: the log of this server says why");
+      }
+    }
+  }
+
+  /** Wait a moment, unless the server ends. */
+  private static boolean pause() {
+    try {
+      Thread.sleep(READ_AGAIN_MILLIS);
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  /**
+   * Read from a copy of the location: a metadata provider in memory gives every call the same one,
+   * and another call would close it.
+   */
+  private <T> T readOnce(String locationName, ExecutionInfoLocations.ILocationAction<T> action)
       throws HopException {
     IExecutionInfoLocation location = null;
     try {
@@ -489,17 +545,6 @@ public final class McpExecutionTools {
               .clone();
       location.initialize(variables, metadataProvider);
       return action.apply(location);
-    } catch (RefusedException e) {
-      throw e;
-    } catch (Exception e) {
-      LogChannel.GENERAL.logError(
-          "Unable to read execution information location '" + locationName + "'", e);
-      throw new HopException(
-          "Unable to read execution information location '"
-              + locationName
-              + "' ["
-              + FailureClassifier.classify(e)
-              + "]: the log of this server says why");
     } finally {
       close(location, locationName);
     }
@@ -517,10 +562,36 @@ public final class McpExecutionTools {
     }
   }
 
+  /**
+   * Check that a location of the project can be read. That it can be opened says little: one that
+   * is on a server only connects to it when something is asked.
+   *
+   * @throws HopException when it can't be, with what a client may know of it
+   */
+  void requireLocation(String locationName) throws HopException {
+    read(locationName, location -> location.getExecution(NO_EXECUTION));
+  }
+
+  /** Whether a location of the project shows an execution within this time. */
+  boolean shows(String locationName, String id, Duration wait) throws HopException {
+    return read(locationName, location -> find(location, id, wait) != null);
+  }
+
+  /** An execution, or null when it isn't there after this time. */
+  private static Execution find(IExecutionInfoLocation location, String id, Duration wait)
+      throws HopException {
+    long start = System.nanoTime();
+    Execution execution = location.getExecution(id);
+    while (execution == null && System.nanoTime() - start < wait.toNanos() && pause()) {
+      execution = location.getExecution(id);
+    }
+    return execution;
+  }
+
   /** The execution of a pipeline or workflow with this id, when this server serves it. */
   private Execution servedExecution(IExecutionInfoLocation location, String locationName, String id)
       throws HopException {
-    Execution execution = location.getExecution(id);
+    Execution execution = find(location, id, FIND_WAIT);
     // Another project is none of the caller's business, so its execution isn't there
     if (execution == null || !isRun(execution) || !isOfProject(execution)) {
       throw new RefusedException(

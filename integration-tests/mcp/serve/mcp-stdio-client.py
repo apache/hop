@@ -32,6 +32,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
@@ -42,6 +43,7 @@ READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema",
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
                  "get_proposal", "list_proposals", "compare_files", "get_transform", "get_action",
                  "get_execution_log"]
+RUN_TOOLS = ["start_execution", "stop_execution"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -509,6 +511,61 @@ def execution_log(client):
           "a path is no id of an execution: %s" % message)
 
 
+def ended(client, run_id):
+    """What get_execution tells once the execution has ended."""
+    for _ in range(TIMEOUT * 2):
+        error, run = client.call("get_execution", {"id": run_id})
+        if error:
+            raise RuntimeError("get_execution failed: %s" % run)
+        if "endedAt" in run:
+            return run
+        time.sleep(0.5)
+    raise RuntimeError("the execution didn't end: %s" % run)
+
+
+def run(client, tools):
+    """The project has a workflow that goes on until it is stopped: returns the id of one."""
+    check(tools == READ_TOOLS + RUN_TOOLS, "the read and run tools: %s" % tools)
+
+    recorded = {"runConfiguration": "recorded"}
+    error, started = client.call("start_execution", {"path": "run/count.hpl", "parameters": {"ROWS": "5"},
+                                                     **recorded})
+    check(not error and started["location"] == "executions" and started["type"] == "pipeline",
+          "start_execution starts a pipeline: %s" % started)
+    counted = ended(client, started["id"])
+    written = {transform["name"]: transform["metrics"].get("Written") for transform in counted["transforms"]}
+    check(counted["path"] == "run/count.hpl" and not counted["failed"] and written.get("Rows") == 5,
+          "the pipeline ran with the parameter it was given: %s" % counted)
+
+    error, started = client.call("start_execution", {"path": "run/endless.hwf", **recorded})
+    check(not error and started["running"] is True, "start_execution starts a workflow: %s" % started)
+    error, stopped = client.call("stop_execution", {"id": started["id"]})
+    check(not error and stopped["running"] is False, "stop_execution stops it: %s" % stopped)
+    check(ended(client, started["id"])["status"] == "Stopped", "it is recorded as stopped")
+    error, message = client.call("stop_execution", {"id": started["id"]})
+    check(error and "no execution running" in message, "it can't be stopped twice: %s" % message)
+
+    error, started = client.call("start_execution", {"path": "subject/load-orders.hpl", **recorded})
+    failure = ended(client, started["id"]).get("failure", {})
+    check(not error and failure.get("component", {}).get("name") == "Read orders",
+          "a pipeline that fails tells where: %s" % failure)
+
+    for what, arguments, reason in [
+            ("a run configuration that records nothing",
+             {"path": "run/count.hpl", "runConfiguration": "local"}, "These can be used: recorded"),
+            ("a parameter the file doesn't declare",
+             {"path": "run/count.hpl", "parameters": {"COLUMNS": "5"}, **recorded}, "only: ROWS"),
+            ("an excluded file", {"path": "archive/old-load.hpl", **recorded}, "is excluded"),
+            ("a file outside the project", {"path": "../mcp/run/count.hpl", **recorded}, "leave the project")]:
+        error, message = client.call("start_execution", arguments)
+        check(error and reason in message, "start_execution refuses %s: %s" % (what, message))
+
+    # Still running when the client leaves
+    error, started = client.call("start_execution", {"path": "run/endless.hwf", **recorded})
+    check(not error and started["running"] is True, "another one runs: %s" % started)
+    return started.get("id")
+
+
 def connection(name, password):
     return {"name": name, "rdbms": {"POSTGRESQL": {
         "hostname": "${WAREHOUSE_HOST}", "port": "5432", "databaseName": "warehouse",
@@ -628,6 +685,7 @@ def main():
     mode = sys.argv[1]
     command = sys.argv[sys.argv.index("--") + 1:]
     client = Client(command)
+    left_running = None
     try:
         init = client.request("initialize", {
             "protocolVersion": "2025-06-18",
@@ -647,6 +705,8 @@ def main():
             apply(client, tools, sys.argv[2])
         elif mode == "stale":
             stale(client, tools)
+        elif mode == "run":
+            left_running = run(client, tools)
         elif mode == "apply-only":
             check(tools == READ_TOOLS,
                   "the apply scope without the propose scope offers no apply tools: %s" % tools)
@@ -719,6 +779,9 @@ def main():
     if mode == "apply-only":
         check(any("without the propose scope" in line for line in client.stderr),
               "the server says the apply scope needs the propose scope")
+    if mode == "run":
+        check(any("Stopped execution %s" % left_running in line for line in client.stderr),
+              "the server stops what still runs when the client leaves")
     if failures:
         print("--- stderr of the server ---")
         print("".join(client.stderr[-50:]))

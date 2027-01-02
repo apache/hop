@@ -1,5 +1,5 @@
 {
-  "description": "Serves the knowledge store with the read, propose and apply tools over Streamable HTTP on 127.0.0.1:18686, for access tokens of the authorization server that serve/mcp-http-client.py runs",
+  "description": "Serves the knowledge store with the tools of every scope over Streamable HTTP on 127.0.0.1:18686, for access tokens of the authorization server that serve/mcp-http-client.py runs",
   "knowledgeStore": "knowledge",
   "harvestingRuntime": true,
   "harvestingProject": true,
@@ -7,6 +7,7 @@
   "readScope": true,
   "proposeScope": true,
   "applyScope": true,
+  "runScope": true,
   "serveTransport": "STREAMABLE_HTTP",
   "httpHost": "127.0.0.1",
   "httpPort": "18686",
