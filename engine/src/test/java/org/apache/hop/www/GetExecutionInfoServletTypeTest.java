@@ -27,7 +27,7 @@ class GetExecutionInfoServletTypeTest {
   @Test
   void typeEnumValuesAreStable() {
     GetExecutionInfoServlet.Type[] values = GetExecutionInfoServlet.Type.values();
-    assertEquals(10, values.length);
+    assertEquals(11, values.length);
     assertSame(GetExecutionInfoServlet.Type.STATE, GetExecutionInfoServlet.Type.valueOf("STATE"));
     assertSame(GetExecutionInfoServlet.Type.DELETE, GetExecutionInfoServlet.Type.valueOf("DELETE"));
   }

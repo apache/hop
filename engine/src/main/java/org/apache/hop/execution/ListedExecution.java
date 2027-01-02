@@ -17,7 +17,11 @@
 
 package org.apache.hop.execution;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 /**
  * One row in the execution perspective tree: name, dates, and status, without the stored document.
  */
-public record ListedExecution(Execution execution, ExecutionState state) {}
+public record ListedExecution(
+    @JsonIgnoreProperties({"executorXml", "metadataJson"}) Execution execution,
+    @JsonIgnoreProperties("loggingText") ExecutionState state) {}
