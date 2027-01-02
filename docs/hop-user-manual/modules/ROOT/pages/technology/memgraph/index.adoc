@@ -97,3 +97,11 @@ With a xref:metadata-types/graphs/neo4j-connection.adoc[Neo4j connection] (proto
 Change the type of the connection to Memgraph to solve this: xref:metadata-types/graphs/graph-database-connection.adoc#_converting_a_neo4j_connection[convert] the Neo4j connection to a graph database connection and select the Memgraph type.
 
 Check the https://memgraph.com/docs/memgraph/reference-guide/indexing[Memgraph docs^] for more information on indexing.
+
+== Samples
+
+The samples project has `graph-databases/social-network-memgraph.hpl`, which writes four people and the companies they work at with xref:pipeline/transforms/graph-output.adoc[Graph output] and the graph model `social-network`: a `Person` and a `Company` node per row and the `WORKS_AT` relationship between them.
+A xref:pipeline/transforms/cypher-builder.adoc[Cypher builder] then counts the employees of each company: 2 for Acme Corporation and 1 for Globex and for Initech.
+A second run gives the same counts.
+
+The connection `demo-memgraph` takes its server from the variables `MEMGRAPH_HOSTNAME` and `MEMGRAPH_PORT`.

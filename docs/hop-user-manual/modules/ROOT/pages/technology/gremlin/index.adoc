@@ -29,11 +29,14 @@ It is tested with Apache TinkerPop Gremlin Server and JanusGraph. The Gremlin en
 
 == Run Gremlin Server in docker
 
-`docker run -p 8182:8182 tinkerpop/gremlin-server`
+`docker run -p 8182:8182 tinkerpop/gremlin-server:3.7.7`
 
 or JanusGraph:
 
 `docker run -p 8182:8182 janusgraph/janusgraph`
+
+Hop uses the Gremlin driver 3.7, so use a 3.7 version of Gremlin Server.
+On Gremlin Server 3.8.3 the traversals of Graph output fail with "Could not locate exact method given the supplied arguments: DefaultGraphTraversal.none()".
 
 == What works
 
@@ -64,3 +67,12 @@ The features built on Cypher:
 * Dates and times are stored as UTC dates, the date type every Gremlin server supports.
 * Create indexes with the schema tools of the server, for example the JanusGraph management API: Graph output looks vertices up by their primary properties.
 * Gremlin Server has no browser. Tools like https://github.com/aws/graph-explorer[Graph Explorer^] can show its graph through the HTTP endpoint of the server, which needs the `WsAndHttpChannelizer` in its configuration.
+
+== Samples
+
+The samples project has `graph-databases/social-network-gremlin.hpl`, which writes four people and the companies they work at with xref:pipeline/transforms/graph-output.adoc[Graph output] and the graph model `social-network`: a `Person` and a `Company` node per row and the `WORKS_AT` relationship between them.
+On Gremlin, Graph output upserts the vertices and edges with traversals.
+A xref:pipeline/transforms/graph-query.adoc[Graph query] then reads them back with a Gremlin traversal, in which `project('person', 'company')` gives a field per key: Ann and Bob work at Acme Corporation, Cleo at Globex and Dan at Initech.
+A second run gives the same four rows.
+
+The connection `demo-gremlin` takes its server from the variables `GREMLIN_HOSTNAME` and `GREMLIN_PORT`.

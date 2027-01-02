@@ -60,3 +60,11 @@ Port 3000 is the FalkorDB browser, to look at the graph.
 Indexes are unnamed and identified by their label and properties.
 * Dates, times and binary values are passed to FalkorDB as ISO and Base64 strings.
 * Nodes, relationships and paths in the results come back like those of every other graph database, for example as a graph value with the *Return graph* option of the Graph query transform.
+
+== Samples
+
+The samples project has `graph-databases/social-network-falkordb.hpl`, which writes four people and the companies they work at with xref:pipeline/transforms/graph-output.adoc[Graph output] and the graph model `social-network`: a `Person` and a `Company` node per row and the `WORKS_AT` relationship between them.
+A xref:pipeline/transforms/graph-query.adoc[Graph query] then reads them back: Ann and Bob work at Acme Corporation, Cleo at Globex and Dan at Initech.
+A second run leaves the same 4 `Person` nodes, 3 `Company` nodes and 4 `WORKS_AT` relationships.
+
+The connection `demo-falkordb` uses the graph `hop_samples` and takes its server from the variables `FALKORDB_HOSTNAME` and `FALKORDB_PORT`.

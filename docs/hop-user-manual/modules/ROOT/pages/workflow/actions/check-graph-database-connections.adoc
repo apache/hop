@@ -53,3 +53,6 @@ The samples project has `graph-databases/vector-search.hwf`, which checks that t
 The connection `demo-neo4j` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
 
 `neo4j/beers-wikipedia-graph.hwf` checks the connection `demo`, which takes its server and login from the same variables, before it creates indexes and constraints and loads the Belgian beers from Wikipedia, see xref:workflow/actions/graph-constraint.adoc[Graph constraint].
+
+`graph-databases/social-network-age.hwf` checks the connection `demo-age` before it runs `graph-databases/social-network-age.hpl`.
+The connection has *Create the graph if it doesn't exist?* on, so the check creates the Apache AGE graph `hop_samples` when it doesn't exist yet, see xref:technology/age/index.adoc[Apache AGE].
