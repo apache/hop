@@ -86,7 +86,7 @@ public final class McpApplyTools {
             jsonMapper,
             APPLY_PROPOSAL,
             "Apply a proposal: write the file get_proposal shows to the active Hop project, as Hop"
-                + " GUI saves it: a pipeline, a workflow or a new metadata object. Call it only"
+                + " GUI saves it: a pipeline, a workflow or a metadata object. Call it only"
                 + " once the person agreed to the change. It is refused when the file changed since"
                 + " the proposal was made, or, for a new file or metadata object, when it exists by"
                 + " now: propose the change again then. An applied proposal is forgotten.",
@@ -209,6 +209,10 @@ public final class McpApplyTools {
       } catch (IllegalArgumentException e) {
         throw new IllegalArgumentException(notApplied(proposal.id()) + e.getMessage(), e);
       }
+      if (!exists(file)) {
+        throw new IllegalArgumentException(
+            notApplied(proposal.id()) + "'" + proposal.path() + "' doesn't exist by now");
+      }
       current = McpProposeTools.read(file);
     }
     McpRedactor redactor = proposeTools.redactor();
@@ -218,7 +222,7 @@ public final class McpApplyTools {
               + "it writes "
               + McpRedactor.REDACTED
               + " in place of a secret. Propose "
-              + (proposal.metadataType() == null ? "the change" : "the object")
+              + (proposal.create() && proposal.metadataType() != null ? "the object" : "the change")
               + " again.");
     }
     IAgentToolContext context = proposeTools.agentContext(proposal.toolId());
@@ -236,6 +240,14 @@ public final class McpApplyTools {
             + proposal.path()
             + "'");
     return answer(proposal, "applied");
+  }
+
+  private static boolean exists(McpProposeTools.ProjectFile file) throws HopException {
+    try {
+      return file.file().exists();
+    } catch (IOException e) {
+      throw new HopException("Unable to find '" + file.path() + "' in the project home", e);
+    }
   }
 
   Map<String, Object> rejectProposal(Map<String, Object> arguments) throws HopException {

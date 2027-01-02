@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -97,7 +98,9 @@ public final class McpProposeTools {
   private final McpRedactor redactor;
   private final McpProposals proposals;
 
-  /** get_transform and get_action: what an edit of an existing transform or action starts from. */
+  /**
+   * get_transform, get_action and get_metadata_object: what a change of what there is starts from.
+   */
   private final McpFileTools fileTools;
 
   /** get_execution_log: what a run logged can quote the settings these tools serve. */
@@ -282,8 +285,9 @@ public final class McpProposeTools {
         McpTools.projectSpecification(
             jsonMapper,
             GET_PROPOSAL,
-            "Get a proposal by id: what propose_pipeline_change, propose_workflow_change or"
-                + " propose_metadata_object returned, and the whole file as it will be.",
+            "Get a proposal by id: what propose_pipeline_change, propose_workflow_change,"
+                + " propose_metadata_object or propose_metadata_change returned, and the whole"
+                + " file as it will be.",
             """
             {"type": "object",
              "properties": {"id": {"type": "string", "description": "The id of the proposal"}},
@@ -634,13 +638,21 @@ public final class McpProposeTools {
       findings.add(served);
     }
     result.put("findings", findings);
-    result.put(
-        "diff",
-        json ? redactor.redactJsonDiff(proposal.diff()) : redactor.redactDiff(proposal.diff()));
-    if (withFile) {
-      result.put(
-          "file",
-          json ? redactor.redactJson(proposal.content()) : redactor.redactXml(proposal.content()));
+    if (json) {
+      // The passwords of the type, whatever they are called: the file can hold those it had
+      Predicate<String> secretKeys =
+          proposal.metadataType() == null
+              ? key -> false
+              : McpMetadataTools.secretKeys(metadataProvider, proposal.metadataType());
+      result.put("diff", redactor.redactJsonDiff(proposal.diff(), secretKeys));
+      if (withFile) {
+        result.put("file", redactor.redactJson(proposal.content(), secretKeys));
+      }
+    } else {
+      result.put("diff", redactor.redactDiff(proposal.diff()));
+      if (withFile) {
+        result.put("file", redactor.redactXml(proposal.content()));
+      }
     }
     return result;
   }

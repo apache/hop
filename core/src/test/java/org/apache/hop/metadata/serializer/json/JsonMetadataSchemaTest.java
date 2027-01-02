@@ -81,6 +81,8 @@ class JsonMetadataSchemaTest {
         Set.of(
             "server_host",
             "password",
+            "apiKey",
+            "headers",
             "port",
             "timeout",
             "active",
@@ -119,6 +121,21 @@ class JsonMetadataSchemaTest {
             .get("items")
             .get(JsonMetadataSchema.METADATA_REFERENCE)
             .asText());
+  }
+
+  @Test
+  void aSecretThatOnlyHopGuiHidesIsNoPassword() throws HopException {
+    ObjectNode schema = JsonMetadataSchema.of(SchemaSubject.class, INTERESTS);
+
+    JsonNode apiKey = schema.at("/properties/apiKey");
+    assertTrue(apiKey.path(JsonMetadataSchema.SECRET).asBoolean());
+    assertFalse(apiKey.has(JsonMetadataSchema.PASSWORD));
+    assertFalse(schema.at("/properties/password").has(JsonMetadataSchema.SECRET));
+    assertFalse(schema.at("/properties/server_host").has(JsonMetadataSchema.SECRET));
+
+    JsonNode header = schema.at("/$defs/Header/properties");
+    assertTrue(header.at("/value").path(JsonMetadataSchema.SECRET).asBoolean());
+    assertFalse(header.at("/name").has(JsonMetadataSchema.SECRET));
   }
 
   @Test

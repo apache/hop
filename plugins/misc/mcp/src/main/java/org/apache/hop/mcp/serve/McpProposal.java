@@ -22,8 +22,8 @@ import java.util.List;
 import org.apache.hop.agent.AgentToolChange;
 
 /**
- * A change to one pipeline or workflow, or a new metadata object, that the propose tools worked out
- * and validated, without writing it to the project.
+ * A change to one pipeline, workflow or metadata object, or a new one, that the propose tools
+ * worked out and validated, without writing it to the project.
  *
  * @param id what a client names the proposal by
  * @param type {@code pipeline}, {@code workflow} or {@code metadata}

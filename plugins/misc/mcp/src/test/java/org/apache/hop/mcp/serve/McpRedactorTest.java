@@ -20,9 +20,16 @@ package org.apache.hop.mcp.serve;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
@@ -35,6 +42,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.Timeout.ThreadMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class McpRedactorTest {
 
@@ -263,6 +273,277 @@ class McpRedactorTest {
     assertEquals(
         "--- /dev/null\n+++ b/x.json\n@@ -0,0 +1,2 @@\n+{\n+  \"password\": \"[redacted]\"\n",
         redactor.redactJsonDiff(diff));
+  }
+
+  /** The JSON of an object with one property, as Hop writes it: Gson escapes = and &. */
+  private static String json(String key, String value) {
+    JsonObject object = new JsonObject();
+    object.addProperty(key, value);
+    return new GsonBuilder().setPrettyPrinting().create().toJson(object);
+  }
+
+  /** What a client reads for a property that no pattern matches. */
+  private static String served(String value) throws Exception {
+    return new ObjectMapper()
+        .readTree(DEFAULT.redactJson(json("manualUrl", value)))
+        .path("manualUrl")
+        .asText();
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      quoteCharacter = '`',
+      textBlock =
+          """
+          jdbc:postgresql://db/sales?user=me&password=s3cr3t&ssl=true | jdbc:postgresql://db/sales?user=me&password=[redacted]&ssl=true
+          jdbc:mysql://me:s3cr3t@db:3306/sales                        | jdbc:mysql://[redacted]@db:3306/sales
+          jdbc:mysql://me:s3@cr3t@db:3306/sales                       | jdbc:mysql://[redacted]@db:3306/sales
+          jdbc:mysql://me:s3 cr3t@db:3306/sales                       | jdbc:mysql://[redacted]@db:3306/sales
+          jdbc:mysql://me:s3/c?r#cr3t@db:3306/sales                   | jdbc:mysql://[redacted]@db:3306/sales
+          jdbc:sqlserver://db:1433;databaseName=x;user=me@corp;password=s3cr3t;encrypt=true | jdbc:sqlserver://db:1433;databaseName=x;user=me@corp;password=[redacted];encrypt=true
+          jdbc:sqlserver://db;user=me;password={s3;cr3t};encrypt=true | jdbc:sqlserver://db;user=me;password=[redacted];encrypt=true
+          jdbc:databricks://host:443/default;AuthMech=3;UID=token;PWD=s3cr3t | jdbc:databricks://host:443/default;AuthMech=3;UID=token;PWD=[redacted]
+          jdbc:snowflake://acc.example.com/?user=me&private_key_pwd=s3cr3t  | jdbc:snowflake://acc.example.com/?user=me&private_key_pwd=[redacted]
+          jdbc:oracle:thin:scott/s3cr3t@//db:1521/sales               | jdbc:oracle:thin:[redacted]@//db:1521/sales
+          jdbc:oracle:thin:scott/"s3 @/cr3t"@db:1521:sales              | jdbc:oracle:thin:[redacted]@db:1521:sales
+          host=db user=me password=s3 cr3t                            | host=db user=me password=[redacted]
+          Module required username="me" password="s3;cr3t" debug="N"; | Module required username="me" password=[redacted] debug="N";
+          host=db password='s3 cr3t' user=me                          | host=db password=[redacted] user=me
+          host=db password="s3;cr3t                                   | host=db password=[redacted]
+          mongodb+srv://me:s3cr3t@cluster.example.com/?retryWrites=true | mongodb+srv://[redacted]@cluster.example.com/?retryWrites=true
+          https://ghp_s3cr3t@github.com/acme/repo                     | https://[redacted]@github.com/acme/repo
+          Authorization: Bearer s3cr3t-token                          | Authorization: Bearer [redacted]
+          Authorization: Basic bWU6czNjcjN0                           | Authorization: Basic [redacted]
+          authorization: basic bWU6Y29ycmVjdA==                       | authorization: basic [redacted]
+          """)
+  void credentialsInOtherTextsAreRedactedAsAWhole(String value, String expected) throws Exception {
+    String served = served(value);
+    assertEquals(expected, served);
+    assertFalse(served.contains("s3") || served.contains("cr3t"), served);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "jdbc:postgresql://db/sales?user=${DB_USER}&password=${DB_PASSWORD}",
+        "jdbc:postgresql://db/sales?password=#{vault:db/${ENV}:password}&ssl=true",
+        "jdbc:mysql://${DB_USER}:${DB_PASSWORD}@db:3306/sales",
+        "jdbc:mysql://me:%%DB_PASSWORD%%@db:3306/sales",
+        "jdbc:oracle:thin:${DB_USER}/${DB_PASSWORD}@//db:1521/sales",
+        "jdbc:oracle:thin:@//db:1521/sales",
+        "https://api.example.com:8443/users/me@example.com?page=1",
+        "https://api.example.com:${PORT}/users/me@example.com",
+        "jdbc:postgresql://db/sales?password=&ssl=true",
+        "Module required username=\"me\" password=\"${DB_PASSWORD}\" token='';",
+        "SELECT name FROM orders WHERE key='17'",
+        "Authorization: Bearer ${TOKEN}",
+        "sales@example.com, key performance indicators = 3",
+        "Basic connection to the warehouse",
+        "Basic Authentication is off",
+        "/data/sales.db"
+      })
+  void aTextWithoutASecretOfItsOwnStaysAsItIsWritten(String value) throws Exception {
+    assertEquals(value, served(value));
+    // Down to how Hop escapes it, so that a diff shows the line of the file
+    String json = json("manualUrl", value);
+    assertEquals(json, DEFAULT.redactJson(json));
+  }
+
+  @Test
+  void theSecretsOfATypeAreRedactedWhateverTheyAreCalled() {
+    String json =
+        """
+        {
+          "apiKey": "s3cr3t",
+          "empty": "Encrypted ",
+          "blank": "",
+          "variable": "${API_KEY}",
+          "partly": "s3cr3t${API_KEY}",
+          "urls": [
+            "https://me:s3cr3t@a.example.com",
+            "https://b.example.com"
+          ],
+          "jumpHosts": "[{\\"host\\":\\"jump\\",\\"apiKey\\":\\"s3cr3t\\",\\"url\\":\\"https://me:s3cr3t@c\\"}]"
+        }""";
+    String redacted =
+        DEFAULT.redactJson(
+            json, Set.of("apiKey", "empty", "blank", "variable", "partly")::contains);
+
+    assertEquals(
+        """
+        {
+          "apiKey": "[redacted]",
+          "empty": "",
+          "blank": "",
+          "variable": "${API_KEY}",
+          "partly": "[redacted]",
+          "urls": [
+            "https://[redacted]@a.example.com",
+            "https://b.example.com"
+          ],
+          "jumpHosts": "[{\\"host\\":\\"jump\\",\\"apiKey\\":\\"[redacted]\\",\\"url\\":\\"https://[redacted]@c\\"}]"
+        }""",
+        redacted);
+  }
+
+  @Test
+  void aValueWithTheNameOfASecretNextToItIsRedacted() {
+    String json =
+        """
+        {
+          "name": "local",
+          "configurationVariables": [
+            {
+              "name": "DB_PASSWORD",
+              "value": "s3cr3t",
+              "description": "Of the {warehouse}"
+            },
+            {
+              "value": "s3cr3t",
+              "key": "spark.hadoop.fs.s3a.secret.key"
+            },
+            {
+              "name": "API_TOKEN",
+              "value": "${TOKEN}"
+            },
+            {
+              "name": "X-Api-Key",
+              "value": ""
+            },
+            {
+              "name": "LOG_LEVEL",
+              "value": "Basic"
+            }
+          ],
+          "values": [
+            {
+              "value": "no name"
+            }
+          ],
+          "text": "[{\\"name\\":\\"DB_PASSWORD\\",\\"value\\":\\"s3cr3t\\"},{\\"name\\":\\"A\\",\\"value\\":\\"b\\"}]"
+        }""";
+    assertEquals(json.replace("s3cr3t", "[redacted]"), DEFAULT.redactJson(json));
+
+    // A pattern of the configuration tells one, too
+    json = "{\"name\": \"CLAVE_DB\", \"value\": \"s3cr3t\"}";
+    assertEquals(json, DEFAULT.redactJson(json));
+    assertEquals(json.replace("s3cr3t", "[redacted]"), new McpRedactor("*CLAVE*").redactJson(json));
+  }
+
+  @Test
+  void aValueInADiffIsRedactedByTheNameNextToIt() {
+    String diff =
+        """
+        --- a/local.json
+        +++ b/local.json
+        @@ -3,17 +3,17 @@
+             {
+               "name": "DB_PASSWORD",
+        -      "value": "s3cr3t-old",
+        +      "value": "s3cr3t-new",
+               "description": ""
+             },
+             {
+        -      "name": "LEVEL",
+        +      "name": "API_TOKEN",
+               "value": "s3cr3t-level",
+               "description": ""
+             },
+             {
+               "name": "LOG_LEVEL",
+        -      "value": "Basic"
+        +      "value": "Detailed"
+             }
+        """;
+    assertEquals(
+        """
+        --- a/local.json
+        +++ b/local.json
+        @@ -3,17 +3,17 @@
+             {
+               "name": "DB_PASSWORD",
+        -      "value": "[redacted]",
+        +      "value": "[redacted, changed]",
+               "description": ""
+             },
+             {
+        -      "name": "LEVEL",
+        +      "name": "API_TOKEN",
+               "value": "[redacted]",
+               "description": ""
+             },
+             {
+               "name": "LOG_LEVEL",
+        -      "value": "Basic"
+        +      "value": "Detailed"
+             }
+        """,
+        DEFAULT.redactJsonDiff(diff));
+  }
+
+  @Test
+  void aValueInADiffIsRedactedWhenItsNameIsLeftOut() {
+    // The hunks start after the name of a variable, and end before one
+    String diff =
+        """
+        --- a/local.json
+        +++ b/local.json
+        @@ -5,7 +5,7 @@
+               "value": "s3cr3t",
+             },
+             {
+        -      "name": "LEVEL",
+        +      "name": "LOG_LEVEL",
+               "value": "Basic",
+               "description": ""
+             },
+        @@ -45,7 +45,7 @@
+               "description": "",
+               "value": "Basic",
+               "name": "LOG_LEVEL"
+        -    },
+        +    }, {},
+             {
+               "description": "",
+               "value": "s3cr3t",
+        """;
+    assertEquals(diff.replace("s3cr3t", "[redacted]"), DEFAULT.redactJsonDiff(diff));
+  }
+
+  @Test
+  void aChangedCredentialInAUrlShowsAsChanged() {
+    String diff =
+        """
+        --- a/x.json
+        +++ b/x.json
+        @@ -1,3 +1,3 @@
+         {
+        -  "manualUrl": "jdbc:postgresql://db/sales?password=old-s3cr3t"
+        +  "manualUrl": "jdbc:postgresql://db/sales?password=new-s3cr3t"
+         }
+        """;
+    assertEquals(
+        """
+        --- a/x.json
+        +++ b/x.json
+        @@ -1,3 +1,3 @@
+         {
+        -  "manualUrl": "jdbc:postgresql://db/sales?password=[redacted]"
+        +  "manualUrl": "jdbc:postgresql://db/sales?password=[redacted, changed]"
+         }
+        """,
+        DEFAULT.redactJsonDiff(diff));
+  }
+
+  @Test
+  void redactingALongTextTakesNoTimeToSpeakOf() {
+    String word = "a".repeat(200_000);
+    for (String text :
+        List.of(word, "://" + word, "jdbc:oracle:thin:" + word, "\"".repeat(100_000), "=" + word)) {
+      String json = json("manualUrl", text);
+      assertTimeoutPreemptively(Duration.ofSeconds(20), () -> DEFAULT.redactJson(json));
+    }
   }
 
   @Test

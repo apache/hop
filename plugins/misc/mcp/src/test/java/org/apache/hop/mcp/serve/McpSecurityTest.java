@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
@@ -146,6 +147,11 @@ class McpSecurityTest {
     write("archive/old.hpl", pipelineXml());
     write("main.hwf", workflowXml());
     write("../outside.hpl", pipelineXml());
+    DatabaseMeta crm =
+        new DatabaseMeta(
+            "crm", "SQLITE", "JDBC", "db", "/data/" + INJECTED, "5432", "loader", SECRET);
+    crm.getIDatabase().setManualUrl("jdbc:sqlite:crm?user=loader&password=" + SECRET);
+    metadataProvider.getSerializer(DatabaseMeta.class).save(crm);
 
     SqliteMcpKnowledgeStore store = new SqliteMcpKnowledgeStore();
     store.setFilename(tempDir.resolve("store.db").toString());
@@ -343,11 +349,21 @@ class McpSecurityTest {
             "rdbms",
             "object",
             Map.of("name", "warehouse", "rdbms", Map.of("SQLITE", sqlite))));
+    calls.put(McpFileTools.GET_METADATA_OBJECT, Map.of("type", "rdbms", "name", "crm"));
+    // Next to the password and the URL, so that the diff has both around the change
+    calls.put(
+        McpMetadataChanges.PROPOSE_METADATA_CHANGE,
+        crmChange(Map.of("username", "reader", "port", "6432")));
     calls.put(McpProposeTools.GET_PROPOSAL, Map.of("id", propose()));
     calls.put(McpProposeTools.LIST_PROPOSALS, Map.of());
     calls.put(McpApplyTools.REJECT_PROPOSAL, Map.of("id", propose()));
     calls.put(McpApplyTools.APPLY_PROPOSAL, Map.of("id", propose()));
     return calls;
+  }
+
+  private static Map<String, Object> crmChange(Map<String, Object> settings) {
+    return Map.of(
+        "type", "rdbms", "name", "crm", "changes", Map.of("rdbms", Map.of("SQLITE", settings)));
   }
 
   @Test
@@ -394,6 +410,7 @@ class McpSecurityTest {
     calls.put(McpExecutionTools.GET_EXECUTION_LOG, Map.of("id", EXECUTION_ID));
     calls.put(McpFileTools.GET_TRANSFORM, Map.of("path", "load.hpl", "name", "read"));
     calls.put(McpFileTools.GET_ACTION, Map.of("path", "main.hwf", "name", "Nothing"));
+    calls.put(McpFileTools.GET_METADATA_OBJECT, Map.of("type", "rdbms", "name", "crm"));
     calls.put(McpProposeTools.GET_PROPOSAL, Map.of("id", propose()));
     Set<String> tags = new TreeSet<>();
     for (Map.Entry<String, Map<String, Object>> call : calls.entrySet()) {
@@ -508,6 +525,23 @@ class McpSecurityTest {
             .asText()
             .contains("<password>" + McpRedactor.REDACTED + "</password>"),
         proposal.toString());
+    // And so does the metadata object, in its password and in its URL
+    String id =
+        result(McpMetadataChanges.PROPOSE_METADATA_CHANGE, crmChange(Map.of("port", "6432")))
+            .path("id")
+            .asText();
+    for (String shown :
+        List.of(
+            result(McpFileTools.GET_METADATA_OBJECT, Map.of("type", "rdbms", "name", "crm"))
+                .path("object")
+                .toString(),
+            result(McpProposeTools.GET_PROPOSAL, Map.of("id", id))
+                .path("file")
+                .asText()
+                .replace("\": ", "\":"))) {
+      assertTrue(shown.contains("\"password\":\"" + McpRedactor.REDACTED + "\""), shown);
+      assertTrue(shown.contains("user=loader&password=" + McpRedactor.REDACTED), shown);
+    }
   }
 
   @Test
@@ -546,6 +580,16 @@ class McpSecurityTest {
                   Map.of(
                       "name", name, "rdbms", Map.of("SQLITE", Map.of("databaseName", "/x.db")))));
       assertTrue(Boolean.TRUE.equals(result.isError()), () -> name + ": " + text(result));
+    }
+    for (String name : List.of("../rdbms/crm", "../../metadata/rdbms/crm", "./crm", "sub/crm")) {
+      Map<String, Object> arguments = new LinkedHashMap<>(crmChange(Map.of("port", "6432")));
+      arguments.put("name", name);
+      for (String tool :
+          List.of(McpFileTools.GET_METADATA_OBJECT, McpMetadataChanges.PROPOSE_METADATA_CHANGE)) {
+        CallToolResult result = call(tool, arguments);
+        assertTrue(
+            Boolean.TRUE.equals(result.isError()), () -> tool + " " + name + ": " + text(result));
+      }
     }
   }
 

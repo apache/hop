@@ -25,12 +25,16 @@ import com.networknt.schema.Error;
 import com.networknt.schema.InputFormat;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.agent.AgentToolChange;
@@ -41,6 +45,7 @@ import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.util.CredentialRedactor;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.TranslateUtil;
 import org.apache.hop.core.vfs.HopVfs;
@@ -64,8 +69,9 @@ import org.apache.hop.metadata.validation.ReferencedMetadataChecker;
  * the object as Hop GUI does.
  *
  * <p>A new object goes in the metadata folder of the active project, under its type's key: the
- * caller gives the type and the object, never a folder or a file. A password property only takes a
- * variable expression, such as {@code ${DB_PASSWORD}}, so that no secret passes through the model.
+ * caller gives the type and the object, never a folder or a file. A password, or another secret
+ * that Hop GUI hides, only takes a variable expression, such as {@code ${DB_PASSWORD}}, so that no
+ * secret passes through the model. {@link McpMetadataChanges} changes the objects there are.
  */
 final class McpMetadataTools {
   static final String GET_METADATA_SCHEMA = "get_metadata_schema";
@@ -73,7 +79,7 @@ final class McpMetadataTools {
 
   private static final String TYPE = "type";
   private static final String OBJECT = "object";
-  private static final int MAX_SCHEMA_ERRORS = 20;
+  private static final int MAX_PROBLEMS = 20;
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private McpMetadataTools() {}
@@ -88,6 +94,7 @@ final class McpMetadataTools {
           + " database connections, with their key, name, description and category. With"
           + " 'type': the JSON schema (draft 2020-12) of the objects of that type, as Hop stores"
           + " them in the project's metadata folder. x-hop-password marks a password,"
+          + " x-hop-secret another secret,"
           + " x-hop-metadata-reference a property that names another metadata object, and"
           + " x-hop-metadata the type itself. A property such as {\"POSTGRESQL\": {...}} is"
           + " written with one key: the id of the plugin it uses.";
@@ -158,6 +165,51 @@ final class McpMetadataTools {
             + " without 'type' lists them");
   }
 
+  /**
+   * The keys that hold a secret in the JSON of a type's objects, whatever they are called.
+   *
+   * @param type the key of the metadata type
+   */
+  static Predicate<String> secretKeys(IHopMetadataProvider metadataProvider, String type) {
+    try {
+      return secretKeys(JsonMetadataSchema.of(metadataClass(metadataProvider, type)));
+    } catch (HopException | IllegalArgumentException e) {
+      // Without the type only its name can tell what a key holds
+      return CredentialRedactor::isSensitiveName;
+    }
+  }
+
+  /**
+   * The keys that hold a secret in the objects a schema describes: the passwords and other secrets
+   * of the type, such as {@code apiKey}, and of the keys it leaves free, such as the options of a
+   * JDBC driver, those with the name of one, such as {@code PWD}.
+   */
+  static Predicate<String> secretKeys(JsonNode schema) {
+    Set<String> known = new HashSet<>();
+    Set<String> secrets = new HashSet<>();
+    for (JsonNode properties : schema.findValues("properties")) {
+      Iterator<Map.Entry<String, JsonNode>> fields = properties.fields();
+      while (fields.hasNext()) {
+        Map.Entry<String, JsonNode> field = fields.next();
+        known.add(field.getKey());
+        if (isSecret(field.getValue())) {
+          secrets.add(field.getKey());
+        }
+      }
+    }
+    return key ->
+        secrets.contains(key) || (!known.contains(key) && CredentialRedactor.isSensitiveName(key));
+  }
+
+  /**
+   * Whether the schema of a property marks it as a password, or as another secret: one that Hop GUI
+   * hides, but that Hop doesn't encode.
+   */
+  private static boolean isSecret(JsonNode property) {
+    return property.path(JsonMetadataSchema.PASSWORD).asBoolean()
+        || property.path(JsonMetadataSchema.SECRET).asBoolean();
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Propose scope
   // ---------------------------------------------------------------------------------------------
@@ -170,8 +222,8 @@ final class McpMetadataTools {
           + " describes it. The object is checked against the schema, the metadata objects it"
           + " names are looked up, and the server keeps the result as a proposal. Nothing is"
           + " written to the project. Returns the proposal id, the path of the file it will be"
-          + " saved to, a diff and what the checks found. A password property only takes a"
-          + " variable expression, such as ${DB_PASSWORD}: never put a secret in the object."
+          + " saved to, a diff and what the checks found. A password or another secret only takes"
+          + " a variable expression, such as ${DB_PASSWORD}: never put a secret in the object."
           + " The object needs a name that no object of its type in the project has yet.";
 
   static final String PROPOSE_INPUT =
@@ -206,17 +258,18 @@ final class McpMetadataTools {
               + annotation.key()
               + "' is deprecated: Hop no longer creates objects of this type");
     }
-    JsonNode json = json(value);
+    JsonNode json = json(value, OBJECT);
     ObjectNode schema = JsonMetadataSchema.of(metadataClass);
     refuseUnlessValid(annotation.key(), schema, json, metadataProvider);
     IHopMetadata object = parse(metadataClass, json, metadataProvider);
     String name = object.getName();
     refuseBadName(name);
 
-    MetadataFile file = metadataFile(context, metadataClass, name, true);
+    MetadataFile file = newMetadataFile(context, metadataClass, name, true);
     String content = file.serializer().toJson(object);
     List<String> warnings = new ArrayList<>();
     if (metadataProvider.getSerializer(metadataClass).exists(name)) {
+      McpMetadataChanges.refuseMcpConfiguration(metadataClass);
       warnings.add(
           "Another "
               + TranslateUtil.translate(annotation.name(), metadataClass)
@@ -242,58 +295,86 @@ final class McpMetadataTools {
             findings));
   }
 
-  /** The object as JSON: from a JSON object, or from a text that holds one. */
-  private static JsonNode json(Object value) {
+  /**
+   * An argument as JSON: from a JSON object, or from a text that holds one.
+   *
+   * @param value the argument
+   * @param name its name, for the error when it is something else
+   */
+  static JsonNode json(Object value, String name) {
     JsonNode json;
     if (value instanceof String text) {
       try {
         json = MAPPER.readTree(text);
       } catch (Exception e) {
-        throw new IllegalArgumentException("'object' is not valid JSON: " + e.getMessage(), e);
+        throw new IllegalArgumentException(
+            "'" + name + "' is not valid JSON: " + e.getMessage(), e);
       }
     } else {
       json = MAPPER.valueToTree(value);
     }
     if (json == null || !json.isObject()) {
-      throw new IllegalArgumentException("'object' is required and must be a JSON object");
+      throw new IllegalArgumentException("'" + name + "' is required and must be a JSON object");
     }
     return json;
   }
 
   /**
    * Refuses an object that doesn't match its schema, has a property its type doesn't have, holds a
-   * password that is not a variable expression, or names a metadata object stored by name that
+   * secret that is not a variable expression, or names a metadata object stored by name that
    * doesn't exist: Hop would drop that property when it reads the object.
    */
   private static void refuseUnlessValid(
       String key, ObjectNode schema, JsonNode json, IHopMetadataProvider metadataProvider)
       throws HopException {
     List<String> problems = new ArrayList<>();
-    for (Error error :
-        SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-            .getSchema(schema)
-            .validate(json.toString(), InputFormat.JSON)) {
-      if (problems.size() == MAX_SCHEMA_ERRORS) {
-        problems.add("...");
-        break;
-      }
+    for (Error error : schemaErrors(schema, json)) {
       problems.add(error.toString());
     }
     if (problems.isEmpty()) {
-      SchemaWalk walk = new SchemaWalk(schema);
-      walk.walk(json, schema, "");
-      problems.addAll(walk.problems);
-      for (Reference reference : walk.references) {
-        problems.addAll(missing(reference, metadataProvider));
-      }
+      problems.addAll(ownProblems(schema, json, metadataProvider));
     }
-    if (!problems.isEmpty()) {
-      throw new IllegalArgumentException(
-          "No proposal was made: the object doesn't fit metadata type '"
-              + key
-              + "'\n"
-              + String.join("\n", problems));
+    refuse(key, problems);
+  }
+
+  /** Where JSON doesn't match a schema. */
+  static List<Error> schemaErrors(ObjectNode schema, JsonNode json) {
+    return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+        .getSchema(schema)
+        .validate(json.toString(), InputFormat.JSON);
+  }
+
+  /**
+   * What is wrong with an object, or a part of one, that its schema leaves open: a property its
+   * type doesn't have, a secret that is not a variable expression, or the name of a metadata object
+   * that doesn't exist in a property stored by name.
+   */
+  static List<String> ownProblems(
+      ObjectNode schema, JsonNode json, IHopMetadataProvider metadataProvider) throws HopException {
+    SchemaWalk walk = new SchemaWalk(schema);
+    walk.walk(json, schema, "");
+    List<String> problems = new ArrayList<>(walk.problems);
+    for (Reference reference : walk.references) {
+      problems.addAll(missing(reference, metadataProvider));
     }
+    return problems;
+  }
+
+  /** Refuses an object of a type when there is a problem with it, and says which. */
+  static void refuse(String key, List<String> problems) {
+    if (problems.isEmpty()) {
+      return;
+    }
+    List<String> told = new ArrayList<>(problems);
+    if (told.size() > MAX_PROBLEMS) {
+      told = new ArrayList<>(told.subList(0, MAX_PROBLEMS));
+      told.add("...");
+    }
+    throw new IllegalArgumentException(
+        "No proposal was made: the object doesn't fit metadata type '"
+            + key
+            + "'\n"
+            + String.join("\n", told));
   }
 
   /** A metadata object that a property stores by name, which Hop loads by that name. */
@@ -321,7 +402,7 @@ final class McpMetadataTools {
 
   /**
    * Walks an object along the schema of its type: what the standard keywords leave open, such as a
-   * property the type doesn't have, or a password that is not a variable expression.
+   * property the type doesn't have, or a secret that is not a variable expression.
    */
   private static final class SchemaWalk {
     private final ObjectNode root;
@@ -359,13 +440,12 @@ final class McpMetadataTools {
     }
 
     private void text(String text, JsonNode schema, String path) {
-      if (schema.path(JsonMetadataSchema.PASSWORD).asBoolean()
-          && StringUtils.isNotEmpty(text)
-          && !McpRedactor.isOnlyVariables(text)) {
+      if (isSecret(schema) && StringUtils.isNotEmpty(text) && !McpRedactor.isOnlyVariables(text)) {
         problems.add(
             pathOf(path)
-                + ": a password only takes a variable expression, such as ${DB_PASSWORD}, so"
-                + " that no secret passes through this server");
+                + (schema.has(JsonMetadataSchema.PASSWORD) ? ": a password" : ": a secret")
+                + " only takes a variable expression, such as ${DB_PASSWORD}, so that no secret"
+                + " passes through this server");
       }
       if (schema.has(JsonMetadataSchema.METADATA_REFERENCE) && StringUtils.isNotEmpty(text)) {
         references.add(
@@ -403,11 +483,16 @@ final class McpMetadataTools {
         Iterator<Map.Entry<String, JsonNode>> fields = value.fields();
         while (fields.hasNext()) {
           Map.Entry<String, JsonNode> field = fields.next();
+          boolean known = false;
           for (JsonNode option : schema.get("oneOf")) {
             JsonNode property = option.path("properties").get(field.getKey());
             if (property != null) {
+              known = true;
               walk(field.getValue(), property, path + "/" + field.getKey());
             }
+          }
+          if (!known) {
+            problems.add(pathOf(path) + ": there is no plugin '" + field.getKey() + "' for it");
           }
         }
         return;
@@ -484,13 +569,22 @@ final class McpMetadataTools {
     }
   }
 
-  private static IHopMetadata parse(
-      Class<IHopMetadata> metadataClass, JsonNode json, IHopMetadataProvider metadataProvider) {
+  /** An object from its JSON, as Hop reads it from a file. */
+  static IHopMetadata read(
+      Class<IHopMetadata> metadataClass, JsonNode json, IHopMetadataProvider metadataProvider)
+      throws HopException, IOException {
     try (JsonParser parser = MAPPER.getFactory().createParser(json.toString())) {
       // Past the opening '{', as the serializer reads a file
       parser.nextToken();
       return new JsonMetadataParser<>(metadataClass, metadataProvider)
           .loadJsonObject(metadataClass, parser);
+    }
+  }
+
+  private static IHopMetadata parse(
+      Class<IHopMetadata> metadataClass, JsonNode json, IHopMetadataProvider metadataProvider) {
+    try {
+      return read(metadataClass, json, metadataProvider);
     } catch (Exception e) {
       throw new IllegalArgumentException(
           "No proposal was made: Hop can't read the object: "
@@ -499,16 +593,21 @@ final class McpMetadataTools {
     }
   }
 
-  /** A name Hop can store the object under: one file in the folder of its type. */
+  /** Whether Hop can store an object under a name: one file in the folder of its type. */
+  static boolean isFileName(String name) {
+    return StringUtils.isNotBlank(name)
+        && name.equals(name.trim())
+        && !name.startsWith(".")
+        && !StringUtils.containsAny(name, '/', '\\')
+        && name.chars().noneMatch(Character::isISOControl)
+        && !StringUtil.containsVariableToken(name);
+  }
+
   private static void refuseBadName(String name) {
     if (StringUtils.isBlank(name)) {
       throw new IllegalArgumentException("No proposal was made: the object needs a 'name'");
     }
-    if (!name.equals(name.trim())
-        || name.startsWith(".")
-        || StringUtils.containsAny(name, '/', '\\')
-        || name.chars().anyMatch(Character::isISOControl)
-        || StringUtil.containsVariableToken(name)) {
+    if (!isFileName(name)) {
       throw new IllegalArgumentException(
           "No proposal was made: '"
               + name
@@ -517,8 +616,8 @@ final class McpMetadataTools {
     }
   }
 
-  /** What Hop's checks find in a new object: the metadata objects it names that don't exist. */
-  private static List<ICheckResult> checks(
+  /** What Hop's checks find in an object: the metadata objects it names that don't exist. */
+  static List<ICheckResult> checks(
       IHopMetadata object, Class<IHopMetadata> metadataClass, IAgentToolContext context) {
     String kind =
         TranslateUtil.translate(
@@ -579,10 +678,11 @@ final class McpMetadataTools {
       throw new IllegalArgumentException(
           McpApplyTools.notApplied(proposal.id()) + e.getMessage(), e);
     }
-    IHopMetadata object = parse(metadataClass, json(proposal.change().content()), metadataProvider);
+    IHopMetadata object =
+        parse(metadataClass, json(proposal.change().content(), OBJECT), metadataProvider);
     MetadataFile file;
     try {
-      file = metadataFile(context, metadataClass, object.getName(), false);
+      file = newMetadataFile(context, metadataClass, object.getName(), false);
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException(
           McpApplyTools.notApplied(proposal.id()) + e.getMessage(), e);
@@ -596,17 +696,40 @@ final class McpMetadataTools {
     file.serializer().save(object);
   }
 
-  /** The file a new object of a type goes to, and the serializer that writes it there. */
-  private record MetadataFile(String path, JsonMetadataSerializer<IHopMetadata> serializer) {}
+  /** The file an object of a type is saved to, and the serializer that writes it there. */
+  record MetadataFile(String path, JsonMetadataSerializer<IHopMetadata> serializer) {}
 
   /**
-   * The file of a new object in the metadata folder of the active project: the last metadata
-   * folder, where Hop GUI saves a new object. Refused when the project keeps its metadata in a way
-   * other than a folder, when the folder is outside the project home, when the file is excluded or
-   * when the object exists in that folder, under the type's key or a legacy key.
+   * The file of a new object: refused when the object exists in the metadata folder of the project,
+   * under the type's key or a legacy key.
    */
-  private static MetadataFile metadataFile(
+  private static MetadataFile newMetadataFile(
       IAgentToolContext context, Class<IHopMetadata> metadataClass, String name, boolean proposing)
+      throws HopException {
+    MetadataFile file = metadataFile(context, metadataClass, name);
+    if (file.serializer().findFilename(name) != null) {
+      throw new IllegalArgumentException(
+          (proposing ? "No proposal was made: " : "")
+              + "the project already has a "
+              + metadataClass.getAnnotation(HopMetadata.class).key()
+              + " object named '"
+              + name
+              + "'"
+              + (proposing
+                  ? "; " + McpMetadataChanges.PROPOSE_METADATA_CHANGE + " changes it"
+                  : " by now"));
+    }
+    return file;
+  }
+
+  /**
+   * The file of an object in the metadata folder of the active project, whether it exists or not:
+   * the last metadata folder, where Hop GUI saves an object. Refused when the project keeps its
+   * metadata in a way other than a folder, when the folder is outside the project home or when the
+   * file is excluded.
+   */
+  static MetadataFile metadataFile(
+      IAgentToolContext context, Class<IHopMetadata> metadataClass, String name)
       throws HopException {
     if (context.getProjectHome() == null) {
       throw new IllegalArgumentException("No project is active");
@@ -620,7 +743,7 @@ final class McpMetadataTools {
         providers.get(providers.size() - 1).getSerializer(metadataClass);
     if (!(serializer instanceof JsonMetadataSerializer<IHopMetadata> jsonSerializer)) {
       throw new IllegalArgumentException(
-          "The active project doesn't keep its metadata in a folder: this server can't add to it");
+          "The active project doesn't keep its metadata in a folder: this server can't reach it");
     }
     String path;
     try {
@@ -644,17 +767,6 @@ final class McpMetadataTools {
     }
     if (context.isExcluded(path)) {
       throw new IllegalArgumentException("'" + path + "' is excluded by the MCP configuration");
-    }
-    String existing = jsonSerializer.findFilename(name);
-    if (existing != null) {
-      throw new IllegalArgumentException(
-          (proposing ? "No proposal was made: " : "")
-              + "the project already has a "
-              + metadataClass.getAnnotation(HopMetadata.class).key()
-              + " object named '"
-              + name
-              + "'"
-              + (proposing ? "; this server only proposes new objects" : " by now"));
     }
     return new MetadataFile(path, jsonSerializer);
   }

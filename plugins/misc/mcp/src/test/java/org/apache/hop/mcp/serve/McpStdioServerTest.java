@@ -207,11 +207,13 @@ class McpStdioServerTest {
               Map.entry(McpProposeTools.PROPOSE_PIPELINE_CHANGE, false),
               Map.entry(McpProposeTools.PROPOSE_WORKFLOW_CHANGE, false),
               Map.entry(McpMetadataTools.PROPOSE_METADATA_OBJECT, false),
+              Map.entry(McpMetadataChanges.PROPOSE_METADATA_CHANGE, false),
               Map.entry(McpProposeTools.GET_PROPOSAL, true),
               Map.entry(McpProposeTools.LIST_PROPOSALS, true),
               Map.entry(McpFileTools.COMPARE_FILES, true),
               Map.entry(McpFileTools.GET_TRANSFORM, true),
               Map.entry(McpFileTools.GET_ACTION, true),
+              Map.entry(McpFileTools.GET_METADATA_OBJECT, true),
               Map.entry(McpExecutionTools.GET_EXECUTION_LOG, true)),
           readOnly);
 

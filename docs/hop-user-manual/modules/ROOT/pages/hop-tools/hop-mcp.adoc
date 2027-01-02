@@ -210,11 +210,13 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
+|Propose tools|`propose_metadata_change`|Proposes a change to a metadata object the project has, from its `type`, its `name` and only the properties to change. See <<_changing_a_metadata_object>>.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
 |Propose tools|`compare_files`|Compares two pipelines, or two workflows, of the project as they are now. See <<_comparing_two_files>>.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
+|Propose tools|`get_metadata_object`|Returns the settings of one metadata object of the project as it is now, as JSON and without its secrets. See <<_changing_a_metadata_object>>.
 |Propose tools|`get_execution_log`|Returns the log of an execution, and its failure with the message. See <<_the_log_of_an_execution>>.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
@@ -229,7 +231,7 @@ Only the apply tools write to the pipelines, workflows and metadata of the proje
 === Tools of other plugins
 
 A plugin can add tools of the *Read tools* or *Propose tools* scope: agent tools, see the plugin type `AgentToolPluginType` in the development manual.
-`get_documentation`, `get_metadata_schema` and `propose_metadata_object` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
+`get_documentation`, `get_metadata_schema`, `propose_metadata_object` and `propose_metadata_change` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
 The server lists them with the tools of their scope, and keeps its rules for them:
 
 * A tool is offered only in its scope, and only with a project when it needs one.
@@ -629,15 +631,83 @@ The proposal is for the file the object is saved to, `metadata/rdbms/warehouse.j
 The server refuses the object, without making a proposal, when:
 
 * it doesn't match the JSON schema of its type, or has a property the type doesn't have: Hop would leave that out;
-* a password holds anything but variable expressions, such as `${WAREHOUSE_PASSWORD}`, `%%WAREHOUSE_PASSWORD%%` or a variable resolver expression such as `#{vault:warehouse:password}`, also in a list such as the SSH jump hosts of a connection: no secret passes through the MCP client;
+* a password, or another secret that Hop GUI hides, holds anything but variable expressions, such as `${WAREHOUSE_PASSWORD}`, `%%WAREHOUSE_PASSWORD%%` or a variable resolver expression such as `#{vault:warehouse:password}`, also in a list such as the SSH jump hosts of a connection: no secret passes through the MCP client;
 * it names, in a property stored by name, a metadata object that doesn't exist: Hop would drop the property;
 * its name has a slash, a variable, a leading dot or leading or trailing spaces;
-* the project already has an object of that type with that name, in the folder of the type's key or of a legacy key: `propose_metadata_object` only proposes new objects;
+* the project already has an object of that type with that name, in the folder of the type's key or of a legacy key: `propose_metadata_change` changes it, see <<_changing_a_metadata_object>>;
 * the type is deprecated, the metadata folder of the project is outside the project home, or the file matches the *Excluded files* of the MCP configuration.
 
 A metadata object it names in a text property, such as a database connection, that doesn't exist is a finding.
-When a parent project or the shared metadata has an object of that type and name, the proposal warns that the new one takes its place in this project.
+When a parent project or the shared metadata has an object of that type and name, the proposal warns that the new one takes its place in this project; for an MCP configuration, which says what the server may do, it is refused.
 Applying the proposal saves the object as Hop GUI does, and is refused when the project has an object of that name by now.
+
+=== Changing a metadata object
+
+`get_metadata_object` returns the settings of a metadata object of the project, such as a database connection, a Hop server or an execution information location, as the JSON Hop saves it as.
+It takes the `type`, by its key or one of its legacy keys, and the `name`:
+
+[source,json]
+----
+{
+  "type": "rdbms",
+  "name": "warehouse",
+  "path": "metadata/rdbms/warehouse.json",
+  "object": {
+    "rdbms": {
+      "POSTGRESQL": {
+        "hostname": "db1.example.com",
+        "port": "5432",
+        "username": "loader",
+        "password": "[redacted]"
+      }
+    },
+    "name": "warehouse"
+  }
+}
+----
+
+It reads the file as it is now, not as the last harvest found it, and shows every property; the example leaves some out.
+A name that isn't there is refused with the names that are.
+
+`propose_metadata_change` takes only what to change, nested as it is in the object:
+
+[source,json]
+----
+{
+  "type": "rdbms",
+  "name": "warehouse",
+  "changes": {
+    "rdbms": {
+      "POSTGRESQL": {
+        "hostname": "db2.example.com",
+        "attributes": {"EXTRA_OPTION_POSTGRESQL.sslmode": "require"}
+      }
+    }
+  }
+}
+----
+
+The `changes` are a JSON merge patch (https://www.rfc-editor.org/rfc/rfc7396[RFC 7396]):
+
+* A nested object is merged, and what the changes don't name stays as it is.
+That goes for secrets too: the password of the connection above stays in it, and neither the agent nor the proposal shows it.
+* A text, a number or a list takes the place of the one there.
+* `null` puts a property back to what a new object has, and removes an entry of a map such as `attributes`.
+* A property that holds one plugin, such as `{"POSTGRESQL": {...}}`, gets another one when the changes also set the one it has to `null`.
+
+The proposal is made, shown and applied as the others are, see <<Proposals>> and <<_applying_a_proposal>>, with the same checks as a new object.
+The server refuses the changes, without making a proposal, when they don't fit the JSON schema of the type, name a property it doesn't have, give a password or another secret as anything but variable expressions, leave the object as it is or make one that Hop couldn't read back, and also when:
+
+* they hold `[redacted]`: leave that property out to keep the secret, see <<_redaction>>. A list or a URL is replaced as a whole, so one with a secret in it needs a variable expression in its place, or is changed in Hop GUI;
+* they give the object another name, which pipelines, workflows and other metadata objects refer to it by;
+* the object is an xref:metadata-types/mcp-configuration.adoc[MCP configuration], which says what the server may do: change it in Hop GUI;
+* the project only inherits the object, such as from a parent project or the shared metadata. These objects aren't shown either; `propose_metadata_object` can propose one of the same name, which takes its place in this project.
+
+The warnings of the proposal say what a diff doesn't:
+
+* The object keeps a secret and gets another address, such as a `hostname`, a `url` or the value of a variable `DB_HOST`: Hop will send the secret there, so whoever agrees to the change should know the new address.
+* The file has something Hop doesn't save again, such as a property the type doesn't have.
+* The object is in the folder of a legacy key: applying moves it to the folder of the type's key, as Hop GUI does when it saves the object.
 
 === Applying a proposal
 
@@ -664,8 +734,12 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
 * In the diff and file of a proposal, in the XML `get_transform` and `get_action` return and in the diffs of `compare_files`, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
-In those of a new metadata object, the text value of a key that matches a pattern is, unless it only refers to variables: the person who reviews the proposal sees which variable holds the password.
 Proposals, `get_transform`, `get_action` and `compare_files` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+* In the JSON of a metadata object, in its proposals and in what `get_metadata_object` returns, a text is replaced by `[redacted]` when its key matches a pattern, or when its type marks it as a password or Hop GUI hides it, such as `apiKey` or `passphrase`.
+So is one with the name of a secret: an option of a driver, such as `PWD`, or a value in a list of names and values, such as that of a variable `DB_PASSWORD` in a run configuration.
+In a diff, a value whose name the diff leaves out is replaced, too.
+A text that only refers to variables stays: the person who reviews the proposal sees which variable holds the password.
+In the other texts, credentials are replaced: the user and password in a URL, such as `jdbc:mysql://[redacted]@db/sales`, and a value such as `password=[redacted]` in its options.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
 * What the server shows in place of a secret is never written back over it.
@@ -688,11 +762,11 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 What each scope gives:
 
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, this user manual, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
-* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
+* *Propose tools*: the settings of pipelines, workflows and metadata objects as well, such as SQL, URLs and the host and user of a database connection, in diffs, proposals and what `get_transform`, `get_action`, `get_metadata_object` and `compare_files` return, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
 The files of the project are named by a path relative to the project home.
-A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a new metadata object that would leave its folder.
+A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a metadata object that would leave its folder.
 A symbolic link in the project that points out of it is followed: whoever can add one can edit the project already.
 Executions are named by their id, in an execution information location of the project; an id that is a path or a query is refused.
 What goes wrong in a location is logged by Hop: the client is only told what kind of error it was, as the message can hold the address of a server or database.
@@ -722,6 +796,6 @@ Install only plugins you trust.
 ==== What redaction covers
 
 See <<_redaction>> for how secrets are left out.
-Redaction goes by names and by Hop's encoded passwords: a secret in a field whose name matches no pattern is served, such as a password in a description, in a SQL literal or in a URL.
+Redaction goes by names, by Hop's encoded passwords and, in metadata objects, by what their type marks as a password or Hop GUI hides: a secret anywhere else is served, such as a password in a description or in a SQL literal, or in a URL in a transform.
 A log can hold any data a pipeline writes to it: a value in there that is no known secret is served.
 Results and errors of the tools that return project text go through the same redaction.

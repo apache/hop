@@ -72,7 +72,10 @@ public final class McpStdioServer {
       instructions.append("Tools for " + served + ".");
     }
     instructions.append(
-        " Values such as passwords, connection settings and variable values are never served.");
+        offers(tools, McpFileTools.GET_METADATA_OBJECT)
+            ? " Values such as passwords and variable values are never served."
+            : " Values such as passwords, connection settings and variable values are never"
+                + " served.");
     if (offers(tools, McpComponentTools.GET_COMPONENT_SCHEMA)) {
       instructions.append(
           " get_component_schema gives the property keys of a transform or action plugin, which"
@@ -119,6 +122,11 @@ public final class McpStdioServer {
       instructions.append(
           " propose_metadata_object does the same for a new metadata object, such as a database"
               + " connection: give passwords as variable expressions, never as values.");
+    }
+    if (offers(tools, McpMetadataChanges.PROPOSE_METADATA_CHANGE)) {
+      instructions.append(
+          " propose_metadata_change does it for one the project has, from only the properties to"
+              + " change; get_metadata_object shows its settings as they are now.");
     }
     if (offers(tools, McpApplyTools.APPLY_PROPOSAL)) {
       instructions.append(

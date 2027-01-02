@@ -41,9 +41,9 @@ import org.apache.hop.core.plugins.PluginRegistry;
 
 /**
  * The agent tools {@code hop mcp serve} serves next to its own: the tools of this plugin that are
- * agent tools, {@code get_documentation}, {@code get_metadata_schema} and {@code
- * propose_metadata_object}, and those of other plugins (see {@link
- * org.apache.hop.agent.plugin.AgentToolPluginType}).
+ * agent tools, {@code get_documentation}, {@code get_metadata_schema}, {@code
+ * propose_metadata_object} and {@code propose_metadata_change}, and those of other plugins (see
+ * {@link org.apache.hop.agent.plugin.AgentToolPluginType}).
  *
  * <p>The server keeps its rules for them as for its own tools: a tool is served only in its scope,
  * every result and error is redacted, a result of project text is wrapped as project data, the
@@ -69,6 +69,7 @@ public final class McpAgentTools {
           McpFileTools.COMPARE_FILES,
           McpFileTools.GET_TRANSFORM,
           McpFileTools.GET_ACTION,
+          McpFileTools.GET_METADATA_OBJECT,
           McpApplyTools.APPLY_PROPOSAL,
           McpApplyTools.REJECT_PROPOSAL);
 
@@ -88,7 +89,9 @@ public final class McpAgentTools {
         new AgentTools.Loaded(McpGetDocumentationTool.ID, new McpGetDocumentationTool()),
         new AgentTools.Loaded(McpMetadataTools.GET_METADATA_SCHEMA, new McpGetMetadataSchemaTool()),
         new AgentTools.Loaded(
-            McpMetadataTools.PROPOSE_METADATA_OBJECT, new McpProposeMetadataObjectTool()));
+            McpMetadataTools.PROPOSE_METADATA_OBJECT, new McpProposeMetadataObjectTool()),
+        new AgentTools.Loaded(
+            McpMetadataChanges.PROPOSE_METADATA_CHANGE, new McpProposeMetadataChangeTool()));
   }
 
   /** Only the agent tools of this plugin. */

@@ -96,6 +96,7 @@ Besides the standard keywords, a schema carries what Hop knows about a type and 
 |Keyword|Meaning
 |`x-hop-metadata`|On the schema: the key of the type, the keys it had before it was renamed, its name, description, category and documentation page
 |`x-hop-password`|`true` on a password. Hop stores it encoded; see xref:hop-tools/hop-encrypt.adoc[hop encrypt].
+|`x-hop-secret`|`true` on another secret: Hop GUI hides what is typed in it, but Hop stores it as it is
 |`x-hop-metadata-reference`|On a property that holds the name of another metadata object: the key of that object's type
 |`x-hop-property-type`|What a property holds, such as `RDBMS_CONNECTION` for the name of a database connection
 |===

@@ -452,7 +452,7 @@ A factory that doesn't list its ids gets the default, an empty list: the schema 
 == JSON Schema
 
 `JsonMetadataSchema.of(Class)` gives the JSON Schema (draft 2020-12) of a metadata type, following the rules above for the JSON form.
-Every property may be `null`, keys a type doesn't have are allowed, and the schema marks passwords (`x-hop-password`), references to other metadata objects by name (`x-hop-metadata-reference`) and the `hopMetadataPropertyType` of a property (`x-hop-property-type`).
+Every property may be `null`, keys a type doesn't have are allowed, and the schema marks passwords (`x-hop-password`), other secrets that Hop GUI hides (`x-hop-secret`), references to other metadata objects by name (`x-hop-metadata-reference`) and the `hopMetadataPropertyType` of a property (`x-hop-property-type`).
 
 `HopMetadataProperties.of(Class)` is the walk it is built on: the `@HopMetadataProperty` fields of a class and of the classes it extends, with the key each is stored under, found from the class alone.
 Use it, rather than a walk of your own, for anything else that describes the serialized form.

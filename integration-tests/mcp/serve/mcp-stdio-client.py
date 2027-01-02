@@ -39,9 +39,9 @@ SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretVa
 READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema",
               "get_documentation", "get_metadata_schema",
               "validate_file", "list_executions", "get_execution"]
-PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
-                 "get_proposal", "list_proposals", "compare_files", "get_transform", "get_action",
-                 "get_execution_log"]
+PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_change",
+                 "propose_metadata_object", "get_proposal", "list_proposals", "compare_files",
+                 "get_transform", "get_action", "get_metadata_object", "get_execution_log"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -307,8 +307,56 @@ def propose(client, tools):
     check(error and "already has a rdbms object named 'warehouse'" in message,
           "an existing connection is not proposed again: %s" % message)
 
+    change_metadata(client)
     component_schemas(client)
     documentation(client)
+
+
+def change_metadata(client):
+    # The connection the project has, saved by hand with its password as plain text
+    error, message = client.call("get_metadata_object", {"type": "rdbms", "name": "warehous"})
+    check(error and "no rdbms object named 'warehous'; it has: warehouse\n" in message,
+          "get_metadata_object of a name that isn't there lists the names: %s" % message)
+    error, found = client.call("get_metadata_object", {"type": "rdbms", "name": "warehouse"})
+    postgres = {} if error else found["object"]["rdbms"]["POSTGRESQL"]
+    check(postgres.get("hostname") == "warehouse.example.com" and postgres.get("password") == "[redacted]"
+          and found["path"] == "metadata/rdbms/warehouse.json",
+          "get_metadata_object shows the settings without the password: %s" % found)
+
+    def change(settings, name="warehouse"):
+        return client.call("propose_metadata_change", {
+            "type": "rdbms", "name": name, "changes": {"rdbms": {"POSTGRESQL": settings}}})
+
+    error, moved = change({"hostname": "db2.example.com"})
+    changed = [] if error else [line for line in moved["diff"].split("\n")[2:] if line[:1] in "+-" and line]
+    check(not error and moved["create"] is False and changed == [
+              '-      "hostname": "warehouse.example.com",', '+      "hostname": "db2.example.com",'],
+          "a change of the host shows as only that: %s" % (moved if error else moved["diff"]))
+    check(not error and "keeps its secret (password) and gets another address (hostname)"
+          in str(moved.get("warnings")),
+          "it warns that the password goes to another host: %s" % moved)
+    error, message = change({"password": "ItPr0posedS3cretValue"})
+    check(error and "/rdbms/POSTGRESQL/password: a password only takes a variable expression" in message,
+          "a change with a password as a value is refused: %s" % message)
+    error, message = change({"password": "[redacted]", "port": "6432"})
+    check(error and "Leave that property out to keep the secret" in message,
+          "a change that would write [redacted] is refused: %s" % message)
+    error, message = change({"hostnme": "db2.example.com"})
+    check(error and "there is no property 'hostnme'" in message,
+          "a change to a property the type doesn't have is refused: %s" % message)
+    error, variables = client.call("propose_metadata_change", {
+        "type": "pipeline-run-configuration", "name": "local", "changes": {"configurationVariables": [
+            {"name": "API_TOKEN", "value": "ItPr0posedS3cretValue"}, {"name": "LEVEL", "value": "Basic"}]}})
+    check(not error and '"value": "[redacted]"' in variables["diff"] and '"value": "Basic"' in variables["diff"]
+          and "ItPr0posedS3cretValue" not in str(variables),
+          "the value of a variable with the name of a secret is hidden: %s" % variables)
+    error, message = client.call("propose_metadata_change", {
+        "type": "mcp-configuration", "name": "propose", "changes": {"applyScope": True}})
+    check(error and "is not changed through this server" in message,
+          "a client can't change what the server lets it do: %s" % message)
+
+
+# Text keys whose setter takes only some values, and throws on others
 
 
 # Text keys whose setter takes only some values, and throws on others or keeps what there was
@@ -595,6 +643,27 @@ def apply(client, tools, home):
         "type": "rdbms", "object": connection(APPLIED_CONNECTION, "${WAREHOUSE_PASSWORD}")})
     check(error and "already has a rdbms object named" in message,
           "once saved, the connection is not proposed again: %s" % message)
+
+    # Of the connection only what the change names is saved again
+    def change_port(port):
+        return client.call("propose_metadata_change", {
+            "type": "rdbms", "name": APPLIED_CONNECTION,
+            "changes": {"rdbms": {"POSTGRESQL": {"port": port}}}})
+
+    error, change = change_port("6432")
+    check(not error and json.load(open(file, encoding="utf-8")) == saved,
+          "proposing a change to it writes nothing: %s" % change)
+    error, applied = client.call("apply_proposal", {"id": change.get("id")})
+    postgres["port"] = "6432"
+    check(not error and json.load(open(file, encoding="utf-8")) == saved,
+          "applied, the connection has the new port and is the same otherwise: %s" % applied)
+    error, change = change_port("7432")
+    with open(file, "a", encoding="utf-8") as appended:
+        appended.write("\n")
+    error, message = client.call("apply_proposal", {"id": change.get("id")})
+    check(error and "changed since the proposal was made" in message
+          and json.load(open(file, encoding="utf-8")) == saved,
+          "a change to a connection that changed since is refused: %s" % message)
 
 
 def stale(client, tools):
