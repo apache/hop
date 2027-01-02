@@ -89,7 +89,7 @@ The transforms keep their own connection and table.
 
 == Samples
 
-The samples project has the schema definition `Test Schema`, with the fields `SchemaCompany`, `SchemaAccount`, `SchemaReportDate`, a Date in the format `yyyy/MM/dd`, and `SchemaAmount`, a Number in the format `#.##`.
+The samples project has the schema definition `Test Schema`, with the fields `SchemaCompany`, `SchemaAccount`, `SchemaReportDate`, a Date in the format `yyyy/MM/dd`, and `SchemaAmount`, a Number in the format `+#.##+`.
 Two pipelines use it to read the 5 rows of `files/file-1-transactions.csv`:
 
 * `transforms/csvinput-with-schemadefinition.hpl`, in which CSV file input has `Test Schema` as its schema definition and the fields of the schema as its field list: it reads the columns `Company`, `Account`, `Report_Date` and `Amount` of the file, in that order, as the fields of the schema, and adds a row number.

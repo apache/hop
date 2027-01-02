@@ -61,5 +61,5 @@ The samples project has the pipeline probe `pipeline-probe-example`, which sends
 `reflection/pipeline-probe-example.hpl` reads them with a xref:pipeline/transforms/pipeline-data-probe.adoc[Pipeline Data Probe], turns the probe data into fields, counts the books of each genre and writes the counts to `reflection/output/books-per-genre.csv`, one row per genre.
 
 The probing pipeline runs in the background, and nothing waits for it to finish.
-Hop Run exits as soon as the pipeline or workflow it runs has ended, so when Hop Run runs `reflection/generate-fake-books.hpl` itself, it exits before the probing pipeline has written the file.
+Hop Run exits as soon as the pipeline or workflow it runs has ended, so when Hop Run runs `reflection/generate-fake-books.hpl` itself, it can exit before the probing pipeline has written the file.
 The workflow `reflection/generate-fake-books.hwf` runs two more actions after `reflection/generate-fake-books.hpl`, which is usually enough time for the probing pipeline to write the file.
