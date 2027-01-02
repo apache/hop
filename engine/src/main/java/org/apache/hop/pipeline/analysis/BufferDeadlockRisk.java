@@ -24,14 +24,12 @@ import java.util.stream.Collectors;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /**
- * A bounded-buffer deadlock risk found by {@link PipelineBufferDeadlockAnalyzer}: a multi-input
- * transform where at least two inbound predecessors share a common ancestor (split–rejoin).
+ * A bounded-buffer deadlock risk found by {@link PipelineBufferDeadlockAnalyzer}.
  *
- * @param reconvergence the multi-input transform where streams rejoin
- * @param commonAncestor a transform that can reach more than one inbound predecessor
+ * @param reconvergence the consumer that may stop draining its inputs
+ * @param commonAncestor the shared upstream transform
  * @param inboundPredecessors predecessors of {@code reconvergence} involved in the risk
- * @param spillHops hops {@code from → reconvergence} recommended for a spilling rowset (v1: all
- *     inbound risky hops)
+ * @param spillHops inbound hops recommended for relief
  */
 public record BufferDeadlockRisk(
     TransformMeta reconvergence,
@@ -67,13 +65,22 @@ public record BufferDeadlockRisk(
     String preds =
         inboundPredecessors.stream().map(TransformMeta::getName).collect(Collectors.joining(", "));
     String hops = spillHops.stream().map(SpillHop::toString).collect(Collectors.joining(", "));
+    final String reason;
+    if (PipelineBufferDeadlockAnalyzer.waitsBeforeReading(reconvergence)) {
+      reason = "waiting for completion before reading [" + preds + "] may block upstream progress";
+    } else {
+      reason =
+          (inboundPredecessors.size() == 1 ? "copies of input [" : "inputs [")
+              + preds
+              + "] share common ancestor '"
+              + commonAncestor.getName()
+              + "'";
+    }
     return "Possible buffer deadlock at transform '"
         + reconvergence.getName()
-        + "': inputs ["
-        + preds
-        + "] share common ancestor '"
-        + commonAncestor.getName()
-        + "'. Recommended spill hops: "
+        + "': "
+        + reason
+        + ". Recommended spill hops: "
         + hops;
   }
 }

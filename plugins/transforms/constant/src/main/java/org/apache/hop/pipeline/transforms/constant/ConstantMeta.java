@@ -17,21 +17,26 @@
 
 package org.apache.hop.pipeline.transforms.constant;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -43,7 +48,60 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     categoryDescription = "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Transform",
     keywords = "i18n::ConstantMeta.keyword",
     documentationUrl = "/pipeline/transforms/addconstant.html")
-public class ConstantMeta extends BaseTransformMeta<Constant, ConstantData> {
+public class ConstantMeta extends BaseTransformMeta<Constant, ConstantData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.PER_INPUT;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) throws HopException {
+    StaticRow input = StaticRow.singleInput(inputs);
+    if (input == null) {
+      return null;
+    }
+    StaticRow output = input.appendFields(this, name);
+    IRowMeta schema = output.schema();
+    int index = input.schema().size();
+    for (ConstantField field : fields) {
+      if (StringUtils.isEmpty(field.getFieldName())) {
+        continue;
+      }
+      int column = index++;
+      int type = schema.getValueMeta(column).getType();
+      String text = field.getValue();
+      if (!StaticRow.isScalarType(type) || StringUtil.containsVariableToken(text)) {
+        continue;
+      }
+      if (field.isEmptyString()) {
+        if (type == IValueMeta.TYPE_STRING) {
+          output.setConstant(column, "");
+        }
+      } else if (StringUtils.isEmpty(text)) {
+        output.setConstant(column, null);
+      } else {
+        switch (type) {
+          case IValueMeta.TYPE_STRING -> output.setConstant(column, text);
+          case IValueMeta.TYPE_INTEGER -> output.setConstant(column, Long.valueOf(text));
+          case IValueMeta.TYPE_BIGNUMBER -> output.setConstant(column, new BigDecimal(text));
+          case IValueMeta.TYPE_BOOLEAN ->
+              output.setConstant(
+                  column, "Y".equalsIgnoreCase(text) || "TRUE".equalsIgnoreCase(text));
+          default -> {
+            // Number parsing in Add Constants depends on locale and other field settings.
+          }
+        }
+      }
+    }
+    return output;
+  }
 
   private static final Class<?> PKG = ConstantMeta.class;
 

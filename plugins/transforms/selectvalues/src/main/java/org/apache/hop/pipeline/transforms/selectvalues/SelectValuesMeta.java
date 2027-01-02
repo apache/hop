@@ -38,6 +38,7 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -49,7 +50,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     categoryDescription = "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Transform",
     keywords = "i18n::SelectValuesMeta.keyword",
     documentationUrl = "/pipeline/transforms/selectvalues.html")
-public class SelectValuesMeta extends BaseTransformMeta<SelectValues, SelectValuesData> {
+public class SelectValuesMeta extends BaseTransformMeta<SelectValues, SelectValuesData>
+    implements BufferDeadlockCapabilities {
   private static final Class<?> PKG = SelectValuesMeta.class;
 
   public static final int UNDEFINED = -2;
@@ -67,6 +69,11 @@ public class SelectValuesMeta extends BaseTransformMeta<SelectValues, SelectValu
   public SelectValuesMeta() {
     super(); // allocate BaseTransformMeta
     selectOption = new SelectOptions();
+  }
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
   }
 
   @Override

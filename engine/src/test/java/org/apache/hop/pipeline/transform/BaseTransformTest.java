@@ -26,18 +26,23 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,9 +55,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IRowSet;
+import org.apache.hop.core.LockFreeRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.SingleRowRowSet;
@@ -72,6 +79,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.TestUtil;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.pipeline.BufferWaitGraph;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
@@ -79,6 +87,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
@@ -104,6 +115,153 @@ class BaseTransformTest {
   @AfterEach
   void tearDown() {
     mockHelper.cleanUp();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void mandatoryReadReleasesBlockedWriterOnAnotherInput(boolean ring) throws Exception {
+    doReturn(new BufferWaitGraph(1)).when(mockHelper.pipeline).getBufferWaitGraph();
+    doReturn(true).when(mockHelper.pipeline).isRunning();
+    doReturn(ring).when(mockHelper.pipeline).isLockFreeRowSets();
+    final var writer =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var reader =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var first = new AdaptiveRowSet(1, ring, null, new AdaptiveRowSet.Limits(2, 4, 1, 50));
+    final IRowSet required = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    writer.setTransformName("source");
+    reader.setTransformName("join");
+    first.setThreadNameFromToCopy("source", 0, "join", 0);
+    required.setThreadNameFromToCopy("source", 0, "join", 0);
+    reader.addRowSetToInputRowSets(first);
+    final var pool = Executors.newFixedThreadPool(2);
+    try {
+      final var producer =
+          pool.submit(
+              () -> {
+                writer.setRunning(true);
+                writer.handlePutRowTo(meta, new Object[] {0L}, first);
+                writer.handlePutRowTo(meta, new Object[] {1L}, first);
+                writer.handlePutRowTo(meta, new Object[] {2L}, required);
+                return null;
+              });
+      final var consumer =
+          pool.submit(
+              () -> {
+                reader.setRunning(true);
+                assertEquals(2L, reader.handleGetRowFrom(required)[0]);
+                assertEquals(0L, reader.handleGetRowFrom(first)[0]);
+                assertEquals(1L, reader.handleGetRowFrom(first)[0]);
+                return null;
+              });
+      producer.get(10, TimeUnit.SECONDS);
+      consumer.get(10, TimeUnit.SECONDS);
+      assertEquals(1, first.getRelievedRows());
+      assertEquals(0, first.getSpilledRowCount());
+    } finally {
+      writer.setStopped(true);
+      reader.setStopped(true);
+      required.setDone();
+      first.setDone();
+      pool.shutdownNow();
+      assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+      first.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void mandatoryReadUsesShorterDelayAfterFallbackMovesRows(boolean ring) throws Exception {
+    doReturn(new BufferWaitGraph(1)).when(mockHelper.pipeline).getBufferWaitGraph();
+    doReturn(true).when(mockHelper.pipeline).isRunning();
+    doReturn(ring).when(mockHelper.pipeline).isLockFreeRowSets();
+    final var reader =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var sibling = new AdaptiveRowSet(1, ring, null, new AdaptiveRowSet.Limits(8, 0, 1, 50));
+    final IRowSet required = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    sibling.setThreadNameFromToCopy("source", 0, "join", 0);
+    required.setThreadNameFromToCopy("source", 0, "join", 0);
+    reader.addRowSetToInputRowSets(sibling);
+    reader.setRunning(true);
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      assertTrue(sibling.putRow(meta, new Object[] {0L}));
+      final var producer =
+          pool.submit(
+              () -> {
+                try {
+                  // No writer registration: only the fallback can free these slots.
+                  for (long i = 1; i <= 2; i++) {
+                    assertTrue(sibling.putRowWait(meta, new Object[] {i}, 4, TimeUnit.SECONDS));
+                    assertTrue(required.putRowWait(meta, new Object[] {i}, 4, TimeUnit.SECONDS));
+                  }
+                } finally {
+                  required.setDone();
+                }
+              });
+      final long firstReadStarted = System.nanoTime();
+      assertEquals(1L, reader.handleGetRowFrom(required)[0]);
+      assertTrue(System.nanoTime() - firstReadStarted >= TimeUnit.SECONDS.toNanos(1));
+      final long secondReadStarted = System.nanoTime();
+      assertEquals(2L, reader.handleGetRowFrom(required)[0]);
+      assertTrue(System.nanoTime() - secondReadStarted < TimeUnit.MILLISECONDS.toNanos(900));
+      producer.get(4, TimeUnit.SECONDS);
+      assertEquals(2, sibling.getRelievedRows());
+    } finally {
+      sibling.close();
+    }
+  }
+
+  @Test
+  void outputDoneSignalsRemainingQueuesAfterSpillFailure() {
+    final var transform =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var failing = mock(IRowSet.class);
+    final var normal = new QueueRowSet();
+    final var error = new QueueRowSet();
+    final var failure = new IllegalStateException("spill finalization failed");
+    doThrow(failure).when(failing).setDone();
+    final var target = mock(TransformMeta.class);
+    when(target.getName()).thenReturn("error");
+    when(mockHelper.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    when(mockHelper.transformMeta.getTransformErrorMeta())
+        .thenReturn(new TransformErrorMeta(mockHelper.transformMeta, target));
+    when(failing.getDestinationTransformName()).thenReturn("regular");
+    normal.setThreadNameFromToCopy("source", 0, "regular", 0);
+    error.setThreadNameFromToCopy("source", 0, "error", 0);
+    transform.setOutputRowSets(new ArrayList<>(List.of(failing, normal, error)));
+    transform.identifyErrorOutput();
+
+    assertSame(failure, assertThrows(IllegalStateException.class, transform::setOutputDone));
+    assertTrue(normal.isDone());
+    assertTrue(error.isDone());
   }
 
   @Test
@@ -722,6 +880,88 @@ class BaseTransformTest {
 
     assertThrows(
         HopTransformException.class, () -> baseTransform.putRow(rowMeta, new Object[] {0}));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+  void onlySkipThrottlingWhileTheProducerIsBlockedOnAnotherOutput(
+      final boolean specific, final boolean relay) throws Exception {
+    final var graph = new BufferWaitGraph(1);
+    doReturn(graph).when(mockHelper.pipeline).getBufferWaitGraph();
+    doReturn(10000).when(mockHelper.pipeline).getRowSetSize();
+    doReturn(true).when(mockHelper.pipeline).isRunning();
+    final var reader =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var input = new BlockingRowSet(4);
+    input.setThreadNameFromToCopy(relay ? "relay" : "source", 0, "reader", 0);
+    final var upstream = new BlockingRowSet(1);
+    upstream.setThreadNameFromToCopy("source", 0, "relay", 0);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    for (long i = 1; i <= 4; i++) {
+      assertTrue(input.putRow(meta, new Object[] {i}));
+    }
+    reader.addRowSetToInputRowSets(input);
+    reader.setRunning(true);
+
+    final var other = new AdaptiveRowSet(1, false, "", new AdaptiveRowSet.Limits(1, 0, 1, 0));
+    try (final var sleep = mockStatic(Uninterruptibles.class)) {
+      other.setThreadNameFromToCopy("source", 0, "join", 0);
+      assertTrue(other.putRow(meta, new Object[] {0L}));
+      assertEquals(1L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+      sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS));
+      try (final var wait = graph.writing("source", 0, other);
+          final var read = relay ? graph.reading("relay", 0, List.of(upstream)) : null) {
+        assertEquals(2L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+        sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS));
+        other.getRowImmediate();
+        assertEquals(3L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+        assertTrue(other.putRow(meta, new Object[] {0L}));
+      }
+      assertEquals(4L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+      sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS), times(3));
+    } finally {
+      other.close();
+    }
+  }
+
+  @Test
+  void blockingReadKeepsConfiguredWaitWithoutMitigation() throws HopException {
+    final var pipeline = new LocalPipelineEngine();
+    final var transform =
+        spy(
+            new BaseTransform<>(
+                mockHelper.transformMeta,
+                mockHelper.iTransformMeta,
+                mockHelper.iTransformData,
+                0,
+                mockHelper.pipelineMeta,
+                pipeline));
+    doNothing().when(transform).waitUntilPipelineIsStarted();
+
+    final var rowSet = spy(new BlockingRowSet(1));
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaInteger("sequence"));
+    rowSet.setRowMeta(rowMeta);
+    final Object[] row = {1L};
+    final List<Long> waits = new ArrayList<>();
+    doAnswer(
+            call -> {
+              waits.add(call.getArgument(0));
+              return waits.size() < 3 ? null : row;
+            })
+        .when(rowSet)
+        .getRowWait(anyLong(), eq(TimeUnit.MILLISECONDS));
+    transform.setInputRowSets(List.of(rowSet));
+
+    assertSame(row, transform.getRow());
+    assertEquals(List.of(1L, 2L, 4L), waits);
   }
 
   @Test

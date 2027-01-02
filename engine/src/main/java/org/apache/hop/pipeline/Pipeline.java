@@ -48,6 +48,7 @@ import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
+import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.CursorRowSet;
@@ -437,13 +438,19 @@ public abstract class Pipeline
   @Setter protected int feedbackSize;
 
   /**
-   * Hops that should use {@link SpillingRowSet} when the local engine mitigates buffer deadlocks.
+   * Hops selected for adaptive or eager relief when the local engine mitigates buffer deadlocks.
    * Empty means all hops use the normal bounded rowset.
    */
   @Getter protected Set<SpillHop> bufferDeadlockSpillHops = Set.of();
 
+  protected Set<SpillHop> eagerSpillHops = Set.of();
+  protected Map<String, Set<String>> sharedBufferInputs = Map.of();
+
   /** Directory for {@link SpillingRowSet} temp files; blank uses the system temp directory. */
   @Getter @Setter protected String bufferDeadlockSpillDirectory;
+
+  @Getter private BufferWaitGraph bufferWaitGraph;
+  protected AdaptiveRowSet.Limits overflowLimits;
 
   /**
    * Experimental: use {@link LockFreeRowSet} instead of {@link BlockingRowSet} between transforms
@@ -497,6 +504,8 @@ public abstract class Pipeline
 
     rowSetSize = Const.ROWS_IN_ROWSET;
     bufferDeadlockSpillHops = Set.of();
+    bufferWaitGraph = null;
+    overflowLimits = null;
 
     dataSamplers = Collections.synchronizedList(new ArrayList<>());
   }
@@ -881,6 +890,7 @@ public abstract class Pipeline
     //
     transforms = Collections.synchronizedList(new ArrayList<>());
     rowsets = new ArrayList<>();
+    bufferWaitGraph = null;
 
     List<TransformMeta> hopTransforms = pipelineMeta.getPipelineHopTransforms(false);
 
@@ -1699,44 +1709,8 @@ public abstract class Pipeline
     pipelineWaitUntilFinishedBlockingQueue = new ArrayBlockingQueue<>(10);
 
     // Do all sorts of nifty things at the end of the pipeline execution
-    IExecutionFinishedListener<IPipelineEngine<PipelineMeta>> executionListener =
-        pipeline -> {
-          try {
-            ExtensionPointHandler.callExtensionPoint(
-                log, this, HopExtensionPoint.PipelineFinish.id, pipeline);
-          } catch (HopException e) {
-            throw new HopRuntimeException("Error calling extension point at end of pipeline", e);
-          }
-
-          // First of all, stop the performance snapshot timer if there is is
-          // one...
-          //
-          if (pipelineMeta.isCapturingTransformPerformanceSnapShots()
-              && transformPerformanceSnapShotTimer != null) {
-            ExecutorUtil.cleanup(transformPerformanceSnapShotTimer);
-          }
-
-          setFinished(true);
-          setRunning(false); // no longer running
-
-          log.snap(Metrics.METRIC_PIPELINE_EXECUTION_STOP);
-
-          // Drop rowset buffers and any SpillingRowSet temp files (stop mid-run or normal end).
-          // Safe here: all transform threads have finished before this listener runs.
-          // A debug session keeps the hop buffers so the rows can still be inspected after stop.
-          // The caller discards them with cleanup().
-          if (debugController == null) {
-            cleanupRowSets();
-          }
-
-          // release unused vfs connections, of the namespace this pipeline resolved its files in
-          HopVfs.freeUnusedResources(this);
-        };
-    // This should always be done first so that the other listeners achieve a clean state to start
-    // from (setFinished and
-    // so on)
-    //
-    executionFinishedListeners.add(0, executionListener);
+    // Finish teardown before notifying the other listeners.
+    executionFinishedListeners.add(0, this::finishExecution);
 
     setRunning(true);
     if (debugController != null) {
@@ -1843,6 +1817,47 @@ public abstract class Pipeline
   @Deprecated(since = "2.9", forRemoval = true)
   public void firePipelineExecutionFinishedListeners() throws HopException {
     fireExecutionFinishedListeners();
+  }
+
+  @FunctionalInterface
+  private interface FinishAction extends AutoCloseable {
+    @Override
+    void close();
+  }
+
+  private void finishExecution(final IPipelineEngine<PipelineMeta> pipeline) {
+    // Close in reverse order. A failing hook remains primary even if teardown also fails.
+    try (FinishAction vfs = () -> HopVfs.freeUnusedResources(this);
+        FinishAction buffers = this::releaseFinishedRowSets;
+        FinishAction status = this::markExecutionFinished;
+        FinishAction timer = this::stopSnapshotTimer) {
+      try {
+        ExtensionPointHandler.callExtensionPoint(
+            log, this, HopExtensionPoint.PipelineFinish.id, pipeline);
+      } catch (HopException e) {
+        throw new HopRuntimeException("Error calling extension point at end of pipeline", e);
+      }
+    }
+  }
+
+  private void stopSnapshotTimer() {
+    if (pipelineMeta.isCapturingTransformPerformanceSnapShots()
+        && transformPerformanceSnapShotTimer != null) {
+      ExecutorUtil.cleanup(transformPerformanceSnapShotTimer);
+    }
+  }
+
+  private void markExecutionFinished() {
+    setFinished(true);
+    setRunning(false);
+    log.snap(Metrics.METRIC_PIPELINE_EXECUTION_STOP);
+  }
+
+  private void releaseFinishedRowSets() {
+    // All transform threads have finished. Debuggers retain rows until explicit cleanup().
+    if (debugController == null) {
+      cleanupRowSets();
+    }
   }
 
   @Override
@@ -2119,7 +2134,33 @@ public abstract class Pipeline
         continue;
       }
       try {
-        rowSet.clear();
+        if (rowSet instanceof AdaptiveRowSet adaptive) {
+          adaptive.close();
+          if (adaptive.getRelievedRows() != 0 && log != null) {
+            log.logDetailed(
+                "Buffer cycle relief on "
+                    + rowSet.getName()
+                    + ": rows="
+                    + adaptive.getRelievedRows()
+                    + ", routed to spill storage="
+                    + adaptive.getSpilledRowCount()
+                    + ", written to VFS="
+                    + adaptive.getPersistedRowCount());
+          }
+        } else {
+          rowSet.clear();
+          if (rowSet instanceof SpillingRowSet eager
+              && eager.getSpilledRowCount() > 0
+              && log != null) {
+            log.logDetailed(
+                "Eager overflow on "
+                    + rowSet.getName()
+                    + ": rows="
+                    + eager.getSpilledRowCount()
+                    + ", written to VFS="
+                    + eager.getPersistedRowCount());
+          }
+        }
       } catch (Exception e) {
         if (log != null) {
           log.logError("Error clearing rowset " + rowSet, e);
@@ -2734,8 +2775,20 @@ public abstract class Pipeline
 
   /** Creates the row set of a hop in a normal (multi-threaded) pipeline. */
   private IRowSet newRowSet(String fromTransformName, String toTransformName) {
-    if (PipelineBufferDeadlockAnalyzer.shouldSpill(
-        bufferDeadlockSpillHops, fromTransformName, toTransformName)) {
+    final boolean selected =
+        PipelineBufferDeadlockAnalyzer.shouldSpill(
+            bufferDeadlockSpillHops, fromTransformName, toTransformName);
+    if (overflowLimits != null
+        && selected
+        && !PipelineBufferDeadlockAnalyzer.shouldSpill(
+            eagerSpillHops, fromTransformName, toTransformName)) {
+      if (bufferWaitGraph == null) {
+        bufferWaitGraph = new BufferWaitGraph(rowSetSize, sharedBufferInputs);
+      }
+      return new AdaptiveRowSet(
+          rowSetSize, lockFreeRowSets, bufferDeadlockSpillDirectory, overflowLimits);
+    }
+    if (selected) {
       return new SpillingRowSet(rowSetSize, bufferDeadlockSpillDirectory);
     }
     if (lockFreeRowSets) {

@@ -40,6 +40,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelineMeta.PipelineType;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -56,7 +57,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/outputtransformmetrics.html")
 @GuiPlugin
 public class TransformsMetricsMeta
-    extends BaseTransformMeta<TransformsMetrics, TransformsMetricsData> {
+    extends BaseTransformMeta<TransformsMetrics, TransformsMetricsData>
+    implements BufferDeadlockCapabilities {
   private static final Class<?> PKG = TransformsMetricsMeta.class;
 
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "TRANSFORMS_METRICS_DIALOG_OPTIONS";
@@ -234,6 +236,22 @@ public class TransformsMetricsMeta
 
   public TransformsMetricsMeta() {
     metricTransforms = new ArrayList<>();
+  }
+
+  @Override
+  public List<String> bufferCompletionDependencies() {
+    if (metricTransforms == null || metricTransforms.isEmpty()) {
+      return null;
+    }
+    final var names = new ArrayList<String>(metricTransforms.size());
+    for (final var watched : metricTransforms) {
+      if (watched == null || StringUtils.isBlank(watched.getName())) {
+        return null;
+      }
+      // Optional entries still wait when the configured copy exists.
+      names.add(watched.getName());
+    }
+    return List.copyOf(names);
   }
 
   @Override

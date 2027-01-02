@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.append;
 
 import java.util.List;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
@@ -31,6 +32,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelineMeta.PipelineType;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
@@ -48,7 +50,8 @@ import org.apache.hop.pipeline.transform.stream.StreamIcon;
     categoryDescription = "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Flow",
     keywords = "i18n::AppendMeta.keyword",
     documentationUrl = "/pipeline/transforms/append.html")
-public class AppendMeta extends BaseTransformMeta<Append, AppendData> {
+public class AppendMeta extends BaseTransformMeta<Append, AppendData>
+    implements BufferDeadlockCapabilities {
 
   private static final Class<?> PKG = Append.class;
 
@@ -66,6 +69,20 @@ public class AppendMeta extends BaseTransformMeta<Append, AppendData> {
 
   public AppendMeta() {
     super(); // allocate BaseTransformMeta
+  }
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.COORDINATED;
+  }
+
+  @Override
+  public String bufferFirstInput() {
+    if (StringUtils.isAnyBlank(headTransformName, tailTransformName)
+        || headTransformName.equalsIgnoreCase(tailTransformName)) {
+      return null;
+    }
+    return headTransformName;
   }
 
   @Override
