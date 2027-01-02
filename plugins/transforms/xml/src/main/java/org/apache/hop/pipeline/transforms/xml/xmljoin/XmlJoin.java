@@ -20,10 +20,12 @@ package org.apache.hop.pipeline.transforms.xml.xmljoin;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.Map;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.xpath.XPath;
@@ -35,7 +37,6 @@ import org.apache.hop.core.exception.HopXmlException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
-import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.core.xml.XmlParserFactoryProducer;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
@@ -160,6 +161,8 @@ public class XmlJoin extends BaseTransform<XmlJoinMeta, XmlJoinData> {
         DocumentBuilder builder =
             XmlParserFactoryProducer.createSecureDocBuilderFactory().newDocumentBuilder();
         data.targetDom = builder.parse(inputSource);
+        // Keep the JDK serializer from adding standalone="no" to the XML declaration.
+        data.targetDom.setXmlStandalone(true);
         if (!meta.isComplexJoin()) {
           data.targetNode =
               (Node) xpath.evaluate(data.xPathStatement, data.targetDom, XPathConstants.NODE);
@@ -312,7 +315,12 @@ public class XmlJoin extends BaseTransform<XmlJoinMeta, XmlJoinData> {
     }
 
     try {
-      Transformer transformer = XmlHandler.createSecureTransformerFactory().newTransformer();
+      // XPath uses a namespace-unaware DOM so that //root matches a default-namespaced root.
+      // Saxon drops default xmlns attributes on that DOM; the JDK serializer preserves them.
+      TransformerFactory factory = TransformerFactory.newDefaultInstance();
+      factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+      factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+      Transformer transformer = factory.newTransformer();
 
       if (!Utils.isEmpty(meta.getEncoding())) {
         transformer.setOutputProperty(OutputKeys.ENCODING, meta.getEncoding());
