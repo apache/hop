@@ -17,7 +17,6 @@
 
 package org.apache.hop.beam.pipeline.handler;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,8 +34,6 @@ import org.apache.beam.sdk.values.PCollection;
 import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.beam.core.coder.HopRowCoder;
 import org.apache.hop.beam.engines.direct.BeamDirectPipelineRunConfiguration;
-import org.apache.hop.beam.pipeline.HopPipelineMetaToBeamPipelineConverter;
-import org.apache.hop.beam.util.BeamConst;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -49,8 +46,8 @@ import org.apache.hop.pipeline.transforms.addsequence.AddSequenceMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Issue #2379: the Add Sequence transform needs a dedicated Beam handler. */
-class BeamAddSequenceTransformHandlerTest {
+/** Issue #2379: one Add sequence counter numbers the rows of all the workers. */
+class BeamAddSequenceTest {
 
   @BeforeAll
   static void initHopEnvironment() throws Exception {
@@ -58,87 +55,46 @@ class BeamAddSequenceTransformHandlerTest {
     PluginRegistry.init();
   }
 
+  /** The rows stay spread over the workers, which know where their part of the sequence starts. */
   @Test
-  void sequenceIsAdvertisedAsExplicitlySupportedOnBeam() {
-    // This is the contract BeamPipelineEngine.supports() reads, so it has to name the transform.
-    assertTrue(
-        HopPipelineMetaToBeamPipelineConverter.EXPLICIT_HANDLER_PLUGIN_IDS.contains("Sequence"),
-        "Sequence must be advertised as explicitly supported on Beam");
-    assertEquals("Sequence", BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID);
-  }
-
-  @Test
-  void theHandlerIsNeitherAnInputNorAnOutput() {
-    BeamAddSequenceTransformHandler handler = new BeamAddSequenceTransformHandler();
-
-    assertFalse(handler.isInput(), "Add Sequence consumes the rows of the transform before it");
-    assertFalse(handler.isOutput(), "Add Sequence is not the end of the chain");
-  }
-
-  @Test
-  void theHandlerIsRegisteredForTheSequencePluginId() {
-    // The converter's constructors both need a live pipeline and metadata store, so the
-    // registration cannot be exercised from a unit test.  The static id set is the contract
-    // BeamPipelineEngine.supports() reads and addDefaultTransformHandlers() is driven from, so
-    // assert on that, plus the handler being instantiable and neither input nor output.
-    assertTrue(
-        HopPipelineMetaToBeamPipelineConverter.EXPLICIT_HANDLER_PLUGIN_IDS.contains(
-            BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID),
-        "the Sequence plugin id must be in EXPLICIT_HANDLER_PLUGIN_IDS");
-
-    BeamAddSequenceTransformHandler handler = new BeamAddSequenceTransformHandler();
-    assertNotNull(handler);
-  }
-
-  @Test
-  void theSequenceMetaExposesTheRangeHopNeeds() {
-    AddSequenceMeta meta = new AddSequenceMeta();
-    meta.setValueName("seq");
-    meta.setStartAt("100");
-    meta.setIncrementBy("5");
-    meta.setMaxValue("999");
-    meta.setDatabaseUsed(false);
-
-    assertEquals("seq", meta.getValueName());
-    assertEquals("100", meta.getStartAt());
-    assertEquals("5", meta.getIncrementBy());
-    assertEquals("999", meta.getMaxValue());
-    assertFalse(meta.isDatabaseUsed());
-  }
-
-  @Test
-  void databaseModeUsesTheGenericHandler() throws Exception {
-    Pipeline pipeline = Pipeline.create();
-    String graph = handledGraph(pipeline, boundedRows(pipeline), true);
-
-    assertFalse(graph.contains("AddSequenceFn"), graph);
-    assertFalse(graph.contains("GroupByKey"), graph);
-  }
-
-  @Test
-  void unboundedInputUsesTheGenericHandler() throws Exception {
-    Pipeline pipeline = Pipeline.create();
-    String graph = handledGraph(pipeline, unboundedRows(pipeline), false);
-
-    assertFalse(graph.contains("AddSequenceFn"), graph);
-    assertFalse(graph.contains("GroupByKey"), graph);
-  }
-
-  @Test
-  void configurationTransformUsesTheGenericHandler() throws Exception {
-    Pipeline pipeline = Pipeline.create();
-    String graph = handledGraph(pipeline, boundedRows(pipeline), false, "Sequence settings");
-
-    assertFalse(graph.contains("AddSequenceFn"), graph);
-    assertFalse(graph.contains("GroupByKey"), graph);
-  }
-
-  @Test
-  void boundedCounterUsesTheSequenceFunction() throws Exception {
+  void aCounterNumbersAllRowsOnEveryWorker() throws Exception {
     Pipeline pipeline = Pipeline.create();
     String graph = handledGraph(pipeline, boundedRows(pipeline), false);
 
-    assertTrue(graph.contains("AddSequenceFn"), graph);
+    assertTrue(graph.contains("NumberedRows"), graph);
+    assertFalse(graph.contains("TransformWholeStreamFn"), graph);
+  }
+
+  /** The transform itself then says what is wrong, once. */
+  @Test
+  void aCounterWithoutItsConfigurationRowRunsInOnePlace() throws Exception {
+    Pipeline pipeline = Pipeline.create();
+    String graph = handledGraph(pipeline, boundedRows(pipeline), false, "Sequence settings");
+
+    assertTrue(graph.contains("TransformWholeStreamFn"), graph);
+    assertFalse(graph.contains("NumberedRows"), graph);
+  }
+
+  /** The database hands out unique values to every worker. */
+  @Test
+  void aDatabaseSequenceRunsOnEveryWorker() throws Exception {
+    Pipeline pipeline = Pipeline.create();
+    String graph = handledGraph(pipeline, boundedRows(pipeline), true);
+
+    assertFalse(graph.contains("TransformWholeStreamFn"), graph);
+    assertFalse(graph.contains("NumberedRows"), graph);
+    assertFalse(graph.contains("GroupByKey"), graph);
+  }
+
+  /** A stream never ends: there are no "all rows" to number. */
+  @Test
+  void anUnboundedInputRunsOnEveryWorker() throws Exception {
+    Pipeline pipeline = Pipeline.create();
+    String graph = handledGraph(pipeline, unboundedRows(pipeline), false);
+
+    assertFalse(graph.contains("TransformWholeStreamFn"), graph);
+    assertFalse(graph.contains("NumberedRows"), graph);
+    assertFalse(graph.contains("GroupByKey"), graph);
   }
 
   private static String handledGraph(
@@ -166,7 +122,7 @@ class BeamAddSequenceTransformHandlerTest {
     meta.setConfigurationTransform(configurationTransform);
 
     Map<String, PCollection<HopRow>> collections = new HashMap<>();
-    new BeamAddSequenceTransformHandler()
+    new BeamGenericTransformHandler()
         .handleTransform(
             LogChannel.GENERAL,
             new Variables(),

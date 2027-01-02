@@ -25,6 +25,12 @@ under the License.
 
 The Sample Rows transform retains a sample set of rows.
 
+== On the Beam engines
+
+The line numbers count all the rows of a bounded input, on all the workers together, so a range gives the same number of rows as on the local engine.
+The rows are in no particular order, so these can be other rows.
+See xref:pipeline/beam/getting-started-with-beam.adoc#_whole_stream_transforms[Transforms that need the whole stream].
+
 == Options
 
 [options="header"]

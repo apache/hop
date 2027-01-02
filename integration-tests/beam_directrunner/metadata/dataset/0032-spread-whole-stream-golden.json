@@ -1,0 +1,48 @@
+{
+  "base_filename": "0032-spread-whole-stream-golden.csv",
+  "name": "0032-spread-whole-stream-golden",
+  "description": "",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_format": "",
+      "field_name": "kind"
+    },
+    {
+      "field_comment": "",
+      "field_length": 15,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_format": "#",
+      "field_name": "rows"
+    },
+    {
+      "field_comment": "",
+      "field_length": 15,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_format": "#",
+      "field_name": "different"
+    },
+    {
+      "field_comment": "",
+      "field_length": 15,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_format": "#",
+      "field_name": "lowest"
+    },
+    {
+      "field_comment": "",
+      "field_length": 15,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_format": "#",
+      "field_name": "highest"
+    }
+  ],
+  "folder_name": ""
+}

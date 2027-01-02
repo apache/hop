@@ -1,0 +1,4 @@
+kind,rows,states
+one row per customer,1000,60
+one row per state,60,60
+the other rows,940,60

@@ -21,8 +21,8 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 
 /**
- * Test transform with the plugin id of Blocking transform, one of the transforms Beam runs on all
- * rows at once: it writes only the last row of its input, once the input ends.
+ * Test transform with the plugin id of Closure generator, one of the transforms Beam runs on all
+ * rows at once, on one worker: it writes only the last row of its input, once the input ends.
  */
 @Transform(
     id = LastRowOnlyTransformMeta.ID,
@@ -31,5 +31,5 @@ import org.apache.hop.pipeline.transform.BaseTransformMeta;
     categoryDescription = "Testing")
 public class LastRowOnlyTransformMeta
     extends BaseTransformMeta<LastRowOnlyTransform, LastRowOnlyTransformData> {
-  public static final String ID = "BlockingTransform";
+  public static final String ID = "ClosureGenerator";
 }

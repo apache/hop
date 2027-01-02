@@ -21,18 +21,42 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.apache.beam.runners.spark.SparkPipelineOptions;
 import org.apache.beam.sdk.options.PipelineOptionsFactory;
+import org.apache.beam.sdk.transforms.Create;
+import org.apache.beam.sdk.values.PCollection;
+import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.beam.core.coder.HopRowCoder;
+import org.apache.hop.beam.core.transform.RowBlocks;
 import org.apache.hop.beam.engines.BeamBasePipelineEngineTest;
+import org.apache.hop.beam.transform.PipelineTestBase;
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.DescribedVariable;
+import org.apache.hop.pipeline.Pipeline;
+import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
+import org.apache.hop.pipeline.engine.IEngineComponent;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
+import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.uniquerowsbyhashset.UniqueRowsByHashSetMeta;
 import org.apache.spark.SparkConf;
+import org.apache.spark.SparkContext$;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Embedded Spark local-mode smoke test for the Beam Spark pipeline engine.
@@ -42,6 +66,15 @@ import org.junit.jupiter.api.Test;
  * integration-tests/spark} / {@code run-spark-matrix.sh}.
  */
 class BeamSparkPipelineEngineTest extends BeamBasePipelineEngineTest {
+
+  /** A run has finished just before its Spark context stops, and a JVM can only have one. */
+  @AfterEach
+  @Timeout(60)
+  void waitForSparkContextToStop() throws InterruptedException {
+    while (SparkContext$.MODULE$.getActive().isDefined()) {
+      Thread.sleep(50);
+    }
+  }
 
   @Test
   void testSparkPipelineEngine() throws Exception {
@@ -76,6 +109,75 @@ class BeamSparkPipelineEngineTest extends BeamBasePipelineEngineTest {
     validateInputOutputEngineMetrics(engine);
 
     assertEquals("spark1", engine.getVariable("VAR1"));
+  }
+
+  /**
+   * Unique rows (HashSet) in groups of rows, and on one worker when it is set to run once. Beam
+   * then groups without keeping a group in memory, and the rows of a group can be read only once.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"1", "SINGLE_BEAM"})
+  void testUniqueRowsInGroups(String copies) throws Exception {
+    System.setProperty("spark.driver.host", "127.0.0.1");
+    System.setProperty("spark.driver.bindAddress", "127.0.0.1");
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            UniqueRowsByHashSetMeta.class.getName(), TransformPluginType.class, Transform.class);
+    BeamSparkPipelineRunConfiguration configuration = new BeamSparkPipelineRunConfiguration();
+    configuration.setSparkMaster("local[2]");
+    configuration.setTempLocation(System.getProperty("java.io.tmpdir"));
+    configuration.setEnginePluginId("BeamSparkPipelineEngine");
+    metadataProvider
+        .getSerializer(PipelineRunConfiguration.class)
+        .save(
+            new PipelineRunConfiguration(
+                "spark-groups", "", "", new ArrayList<>(), configuration, null, false));
+    PipelineMeta pipelineMeta =
+        BeamPipelineMetaUtil.generateBeamInputOutputPipelineMeta(
+            "unique-rows", "INPUT", "OUTPUT", metadataProvider);
+    UniqueRowsByHashSetMeta uniqueMeta = new UniqueRowsByHashSetMeta();
+    UniqueRowsByHashSetMeta.CompareField stateCode = new UniqueRowsByHashSetMeta.CompareField();
+    stateCode.setName("stateCode");
+    uniqueMeta.setCompareFields(List.of(stateCode));
+    TransformMeta unique = new TransformMeta("unique", uniqueMeta);
+    unique.setTransformPluginId("UniqueRowsByHashSet");
+    unique.setCopiesString(copies);
+    pipelineMeta.addTransform(unique);
+    TransformMeta output = pipelineMeta.findTransform("OUTPUT");
+    PipelineHopMeta hop = pipelineMeta.findPipelineHopTo(output);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(hop.getFromTransform(), unique));
+    hop.setFromTransform(unique);
+
+    IPipelineEngine<PipelineMeta> engine =
+        createAndExecutePipeline("spark-groups", metadataProvider, pipelineMeta);
+
+    assertEquals(0, engine.getErrors());
+    Set<String> states = new HashSet<>();
+    for (String line :
+        Files.readAllLines(new File(PipelineTestBase.INPUT_CUSTOMERS_FILE).toPath())) {
+      if (!line.isBlank()) {
+        states.add(line.split(";")[8]);
+      }
+    }
+    IEngineComponent component =
+        engine.getEngineMetrics().getComponents().stream()
+            .filter(c -> c.getName().equals("unique"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(
+        states.size(),
+        engine.getEngineMetrics().getComponentMetric(component, Pipeline.METRIC_WRITTEN));
+  }
+
+  @Test
+  void testRowBlocksAreFound() {
+    org.apache.beam.sdk.Pipeline pipeline = org.apache.beam.sdk.Pipeline.create();
+    PCollection<HopRow> rows =
+        pipeline.apply(Create.of(new HopRow(new Object[] {1L})).withCoder(new HopRowCoder()));
+    assertFalse(BeamSparkPipelineEngine.hasRowBlocks(pipeline));
+
+    rows.apply(new RowBlocks());
+    assertTrue(BeamSparkPipelineEngine.hasRowBlocks(pipeline));
   }
 
   @Test

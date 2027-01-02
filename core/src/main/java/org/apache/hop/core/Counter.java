@@ -145,4 +145,31 @@ public class Counter {
       lock.unlock();
     }
   }
+
+  /**
+   * The number of values before a counter returns to its start, 0 when it never does: once the
+   * following value passes the maximum, it is the start.
+   */
+  public static long cycleLength(long start, long increment, long maximum) {
+    if (increment > 0 && maximum > start) {
+      return (maximum - start) / increment + 1;
+    }
+    if (increment < 0 && maximum < start) {
+      return (start - maximum) / -increment + 1;
+    }
+    return 0;
+  }
+
+  /**
+   * The value a counter gives row {@code index}, 0 for the first row, without counting up to it:
+   * for an engine that numbers the rows of a stream in several places at the same time.
+   *
+   * @param start the first value
+   * @param increment the difference between two values
+   * @param cycle how many values there are before the start comes back, see {@link #cycleLength}
+   * @param index the index of the row
+   */
+  public static long valueAt(long start, long increment, long cycle, long index) {
+    return start + (cycle > 0 ? index % cycle : index) * increment;
+  }
 }

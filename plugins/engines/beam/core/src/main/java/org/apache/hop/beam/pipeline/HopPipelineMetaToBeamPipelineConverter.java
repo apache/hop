@@ -38,7 +38,6 @@ import org.apache.hop.beam.core.fn.ToLayoutFn;
 import org.apache.hop.beam.core.util.HopBeamUtil;
 import org.apache.hop.beam.engines.HopPipelineExecutionOptions;
 import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
-import org.apache.hop.beam.pipeline.handler.BeamAddSequenceTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamAvroInputTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamAvroOutputTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamBQInputTransformHandler;
@@ -90,7 +89,6 @@ public class HopPipelineMetaToBeamPipelineConverter {
           BeamConst.STRING_BEAM_ROW_GENERATOR_PLUGIN_ID,
           BeamConst.STRING_MEMORY_GROUP_BY_PLUGIN_ID,
           BeamConst.STRING_SORT_ROWS_PLUGIN_ID,
-          BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID,
           BeamConst.STRING_AVRO_FILE_INPUT_PLUGIN_ID,
           BeamConst.STRING_AVRO_OUTPUT_PLUGIN_ID,
           BeamConst.STRING_PARQUET_FILE_INPUT_PLUGIN_ID,
@@ -396,8 +394,6 @@ public class HopPipelineMetaToBeamPipelineConverter {
     transformHandlers.put(
         BeamConst.STRING_MEMORY_GROUP_BY_PLUGIN_ID, new BeamMemoryGroupByTransformHandler());
     transformHandlers.put(BeamConst.STRING_SORT_ROWS_PLUGIN_ID, new BeamSortRowsTransformHandler());
-    transformHandlers.put(
-        BeamConst.STRING_ADD_SEQUENCE_PLUGIN_ID, new BeamAddSequenceTransformHandler());
     transformHandlers.put(
         BeamConst.STRING_AVRO_FILE_INPUT_PLUGIN_ID, new BeamAvroInputTransformHandler());
     transformHandlers.put(

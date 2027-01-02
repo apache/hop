@@ -47,6 +47,13 @@ Spool files are read back only once, so a low level is usually best.
 A new transform uses 1 - Fastest. A transform saved before this option existed keeps 6 - Standard, the level it always used.
 |===
 
+== On the Beam engines
+
+With *Pass all rows?* no row of a bounded input is passed on until the last one has arrived, on all the workers together.
+Without it one row is passed on. The rows are in no particular order, so this can be another row than on the local engine.
+The cache and temporary file options are not used with *Pass all rows?*: Beam keeps the rows.
+See xref:pipeline/beam/getting-started-with-beam.adoc#_whole_stream_transforms[Transforms that need the whole stream].
+
 == Native Spark
 
 On the native Spark engine, with *Pass all rows* cleared, the transform runs on one partition with all rows and passes the last row of the whole stream.

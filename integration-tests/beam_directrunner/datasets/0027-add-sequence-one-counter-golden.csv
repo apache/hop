@@ -1,0 +1,4 @@
+counter,rows,lowest,highest,total
+ascending,1000,1,1999,1000000
+descending,1000,1,1000,500500
+settings from a transform,1000,10,5005,2507500

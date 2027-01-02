@@ -18,35 +18,38 @@
 package org.apache.hop.beam.core.transform;
 
 import java.io.Serial;
-import java.util.List;
+import org.apache.beam.sdk.coders.Coder;
 import org.apache.beam.sdk.transforms.DoFn;
+import org.apache.beam.sdk.values.KV;
 import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.core.exception.HopRuntimeException;
 
 /**
- * Runs a Hop transform on all the rows of its input at once, on one worker: the single element is
- * the list of every row (see {@link AllRowsFn}). The transform sees the end of its input once,
- * after the last row, as on the local engine. For transforms that need the whole stream, such as
- * Blocking transform, Identify last row or Unique rows (HashSet). After a Beam window there is one
- * list per window, and the transform runs once on each.
+ * Runs a Hop transform on all the rows of its input at once, on one worker: the single element
+ * holds every row (see {@link RowBlocks}). The transform sees the end of its input once, after the
+ * last row, as on the local engine. For transforms that need the whole stream, such as Blocking
+ * transform, Identify last row or Unique rows (HashSet). After a Beam window there is one element
+ * per window, and the transform runs once on each.
  *
  * <p>The transform itself is set up and run by a {@link TransformFn}: only the way rows arrive
  * differs.
  */
-public class TransformWholeStreamFn extends DoFn<List<HopRow>, HopRow> {
+public class TransformWholeStreamFn extends DoFn<KV<Integer, Iterable<byte[]>>, HopRow> {
   @Serial private static final long serialVersionUID = 95700000000000002L;
 
   private final TransformFn transformFn;
+  private final Coder<HopRow> rowCoder;
 
-  public TransformWholeStreamFn(TransformFn transformFn) {
+  public TransformWholeStreamFn(TransformFn transformFn, Coder<HopRow> rowCoder) {
     this.transformFn = transformFn;
+    this.rowCoder = rowCoder;
   }
 
   @ProcessElement
   public void processElement(ProcessContext context) {
     try {
       transformFn.processWholeStream(
-          context.element(),
+          RowBlocks.rows(context.element().getValue(), rowCoder),
           new TransformFn.ProcessInitContext(context),
           (tupleTag, row) -> context.output(tupleTag, row));
     } catch (Exception e) {

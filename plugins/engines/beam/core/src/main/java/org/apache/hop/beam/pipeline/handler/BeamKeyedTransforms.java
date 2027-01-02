@@ -44,6 +44,7 @@ public final class BeamKeyedTransforms {
   public static final String UNIQUE_ROWS_PLUGIN_ID = "Unique";
   public static final String DENORMALISER_PLUGIN_ID = "Denormaliser";
   public static final String ENHANCED_JSON_OUTPUT_PLUGIN_ID = "EnhancedJsonOutput";
+  public static final String UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID = "UniqueRowsByHashSet";
 
   private static final Set<String> PLUGIN_IDS =
       Set.of(
@@ -80,6 +81,29 @@ public final class BeamKeyedTransforms {
         XmlHandler.getSubNode(
             XmlHandler.loadXmlString(transformMeta.getXml()), TransformMeta.XML_TAG);
     return key(pluginId, node, inputRowMeta);
+  }
+
+  /**
+   * The fields of a transform that has to see all the rows with the same values in them, but not
+   * next to each other: Unique rows (HashSet) remembers the keys it saw. Beam spreads groups of
+   * such rows over its workers, see {@code TransformRowGroupsFn}.
+   *
+   * @param transformMeta the transform
+   * @param inputRowMeta the layout of the rows the transform reads
+   * @return the fields, or null for any other transform
+   * @throws HopException when the transform XML cannot be read
+   */
+  public static List<String> rowGroupFields(TransformMeta transformMeta, IRowMeta inputRowMeta)
+      throws HopException {
+    if (!UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID.equals(transformMeta.getTransformPluginId())) {
+      return null;
+    }
+    Node node =
+        XmlHandler.getSubNode(
+            XmlHandler.loadXmlString(transformMeta.getXml()), TransformMeta.XML_TAG);
+    List<String> fields = names(node, "fields", "field", "name");
+    // Without compare fields it compares every field
+    return fields.isEmpty() ? Arrays.asList(inputRowMeta.getFieldNames()) : fields;
   }
 
   static Key key(String pluginId, Node node, IRowMeta inputRowMeta) {

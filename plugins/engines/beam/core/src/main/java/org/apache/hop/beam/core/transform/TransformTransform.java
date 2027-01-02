@@ -24,13 +24,11 @@ import lombok.Setter;
 import org.apache.beam.sdk.coders.Coder;
 import org.apache.beam.sdk.coders.IterableCoder;
 import org.apache.beam.sdk.coders.KvCoder;
-import org.apache.beam.sdk.coders.ListCoder;
 import org.apache.beam.sdk.coders.StringUtf8Coder;
 import org.apache.beam.sdk.coders.VarIntCoder;
 import org.apache.beam.sdk.coders.VoidCoder;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
-import org.apache.beam.sdk.transforms.Combine;
 import org.apache.beam.sdk.transforms.Create;
 import org.apache.beam.sdk.transforms.GroupByKey;
 import org.apache.beam.sdk.transforms.MapElements;
@@ -57,6 +55,8 @@ import org.apache.hop.beam.core.shared.VariableValue;
 import org.apache.hop.beam.core.util.HopBeamUtil;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.pipeline.RebalancePartitioner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,6 +81,36 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
    * input once: for transforms that need the whole stream. Only for a bounded input.
    */
   @Getter @Setter protected boolean wholeStream;
+
+  /**
+   * On the whole stream: the transform only needs one of its rows, so the worker that runs it gets
+   * one row per bundle. See {@link OneRowPerBundleFn}.
+   */
+  @Getter @Setter protected boolean oneRowPerBundle;
+
+  /**
+   * The rows were made and counted by another step: this one only shows them to the execution
+   * information of the run.
+   */
+  @Getter @Setter protected boolean showingRows;
+
+  /**
+   * The fields that place the rows in groups, or null: the transform runs on groups of rows, spread
+   * over the workers, and rows with the same values in these fields are in one group. Unlike {@link
+   * #groupKeyFields} the rows of a key are not next to each other.
+   */
+  @Getter protected List<String> rowGroupFields;
+
+  /**
+   * The largest number of groups of rows. More groups make each of them smaller: a runner can hold
+   * one in memory, and so can the transform. A worker fills a block of rows for each of them.
+   */
+  static final int ROW_GROUPS = 1024;
+
+  /** Runs the transform on groups of rows with the same values in these fields. */
+  public void setRowGroupFields(List<String> fields) {
+    this.rowGroupFields = new ArrayList<>(fields);
+  }
 
   /**
    * Run the transform once per bundle: it gets all rows of the bundle, then the end of its input,
@@ -247,6 +277,8 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       transformFn.setReadingAhead(readingAhead);
       // Rows with errors go to the error hop, also on the whole stream
       transformFn.setErrorHandlingXml(errorHandlingXml);
+      transformFn.setCountingRead(!oneRowPerBundle && !showingRows);
+      transformFn.setCountingWritten(!showingRows);
 
       if (partitionIds != null) {
         return expandPartitioned(
@@ -254,22 +286,39 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       }
 
       if (wholeStream) {
-        // Every row in one list, on one worker: the transform sees the end of its input once
+        // Every row in one element, on one worker: the transform sees the end of its input once
         //
-        ParDo.SingleOutput<List<HopRow>, HopRow> wholeStreamFn =
-            ParDo.of(new TransformWholeStreamFn(transformFn));
+        ParDo.SingleOutput<KV<Integer, Iterable<byte[]>>, HopRow> wholeStreamFn =
+            ParDo.of(new TransformWholeStreamFn(transformFn, input.getCoder()));
         if (!infoCollectionViews.isEmpty()) {
           wholeStreamFn = wholeStreamFn.withSideInputs(infoCollectionViews);
         }
-        Combine.Globally<HopRow, List<HopRow>> allRows = Combine.globally(new AllRowsFn());
-        if (!(input.getWindowingStrategy().getWindowFn() instanceof GlobalWindows)) {
-          // In windows the whole stream is that of every window: an empty window gives nothing
-          allRows = allRows.withoutDefaults();
+        PCollection<HopRow> rows = input;
+        if (oneRowPerBundle) {
+          rows =
+              input
+                  .apply(
+                      transformName + " (one row per bundle)",
+                      ParDo.of(new OneRowPerBundleFn(transformName)))
+                  .setCoder(input.getCoder());
+        }
+        return rows.apply(transformName + " (all rows)", new RowBlocks())
+            .apply(wholeStreamFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+      }
+
+      if (rowGroupFields != null) {
+        // The rows with the same key values in one group, the groups spread over the workers
+        //
+        ParDo.SingleOutput<KV<Integer, Iterable<byte[]>>, HopRow> rowGroupsFn =
+            ParDo.of(new TransformRowGroupsFn(transformFn, input.getCoder()));
+        if (!infoCollectionViews.isEmpty()) {
+          rowGroupsFn = rowGroupsFn.withSideInputs(infoCollectionViews);
         }
         return input
-            .apply(transformName + " (all rows)", allRows)
-            .setCoder(ListCoder.of(input.getCoder()))
-            .apply(wholeStreamFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+            .apply(
+                transformName + " (rows in groups)",
+                RowBlocks.inGroups(ROW_GROUPS, indexes(rowGroupFields)))
+            .apply(rowGroupsFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
       }
 
       // The actual transform functionality
@@ -339,6 +388,24 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       LOG.error("Error transforming data in transform '" + transformName + "'", e);
       throw new HopRuntimeException("Error transforming data in transform", e);
     }
+  }
+
+  /** Where fields are in the input rows. */
+  private int[] indexes(List<String> fields) throws HopException {
+    IRowMeta inputRowMeta = JsonRowMeta.fromJson(inputRowMetaJson);
+    int[] indexes = new int[fields.size()];
+    for (int i = 0; i < indexes.length; i++) {
+      indexes[i] = inputRowMeta.indexOfValue(fields.get(i));
+      if (indexes[i] < 0) {
+        throw new HopException(
+            "Field '"
+                + fields.get(i)
+                + "' of transform '"
+                + transformName
+                + "' is not in its input");
+      }
+    }
+    return indexes;
   }
 
   /**

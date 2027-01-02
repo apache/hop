@@ -16,13 +16,12 @@
  */
 package org.apache.hop.spark.pipeline.handler;
 
-import java.io.Serializable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.util.LineRanges;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -109,43 +108,6 @@ public class SparkSampleRowsHandler extends SparkBaseTransformHandler {
             + "' natively: the rows with line number "
             + range
             + " over all partitions");
-  }
-
-  /**
-   * The lines of a Sample rows range such as {@code 1..10,15,20..30}, read as the transform reads
-   * them: a part that is neither a number nor a range of two numbers is left out.
-   */
-  static final class LineRanges implements Serializable {
-    private final List<long[]> ranges;
-
-    private LineRanges(List<long[]> ranges) {
-      this.ranges = ranges;
-    }
-
-    static LineRanges parse(String range) {
-      List<long[]> ranges = new ArrayList<>();
-      if (range != null) {
-        for (String part : range.split(",")) {
-          if (part.matches("\\d+")) {
-            long line = Long.parseLong(part);
-            ranges.add(new long[] {line, line});
-          } else if (part.matches("\\d+\\.\\.\\d+")) {
-            String[] bounds = part.split("\\.\\.");
-            ranges.add(new long[] {Long.parseLong(bounds[0]), Long.parseLong(bounds[1])});
-          }
-        }
-      }
-      return new LineRanges(ranges);
-    }
-
-    boolean contains(long line) {
-      for (long[] range : ranges) {
-        if (line >= range[0] && line <= range[1]) {
-          return true;
-        }
-      }
-      return false;
-    }
   }
 
   @Override

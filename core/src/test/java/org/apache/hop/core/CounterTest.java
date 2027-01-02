@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Test class for counter functionality. */
 class CounterTest {
@@ -116,5 +118,28 @@ class CounterTest {
 
     cnt3.setCounter(10L);
     assertEquals(10L, cnt3.getAndNext());
+  }
+
+  /** The value of row n without counting up to it is what the counter gives the n-th row. */
+  @ParameterizedTest
+  @CsvSource({
+    "1, 1, 999999999",
+    "1, 1, 10",
+    "10, 5, 27",
+    "0, 3, 0",
+    "100, -7, 50",
+    "100, -7, 200",
+    "5, 0, 9",
+    "-5, 2, 5",
+    "3, 4, 3",
+    "1, 20, 10"
+  })
+  void testValueAt(long start, long increment, long maximum) {
+    Counter counter = new Counter(start, increment, maximum);
+    long cycle = Counter.cycleLength(start, increment, maximum);
+    for (long index = 0; index < 50; index++) {
+      assertEquals(
+          counter.getAndNext(), Counter.valueAt(start, increment, cycle, index), "row " + index);
+    }
   }
 }
