@@ -124,6 +124,9 @@ public final class ExecutionStateBuilder {
     if (rejectedRows > 0) {
       builder.withDetail(ExecutionState.DETAIL_REJECTED_ROWS, Long.toString(rejectedRows));
     }
+    if (pipeline.isStopped()) {
+      builder.withDetail(ExecutionState.DETAIL_STOPPED, "true");
+    }
 
     EngineMetrics engineMetrics = pipeline.getEngineMetrics();
 
@@ -288,7 +291,12 @@ public final class ExecutionStateBuilder {
     int lastNrInLogStore = HopLogStore.getLastBufferLineNr();
     Result result = workflow.getResult();
 
-    return of().withExecutionType(ExecutionType.Workflow)
+    ExecutionStateBuilder builder = of();
+    if (workflow.isStopped()) {
+      builder.withDetail(ExecutionState.DETAIL_STOPPED, "true");
+    }
+    return builder
+        .withExecutionType(ExecutionType.Workflow)
         .withParentId(ExecutionBuilder.executionParentId(workflow.getParent()))
         .withId(workflow.getLogChannelId())
         .withName(workflow.getWorkflowMeta().getName())

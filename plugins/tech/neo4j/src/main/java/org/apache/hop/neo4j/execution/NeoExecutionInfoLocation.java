@@ -1520,7 +1520,7 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
             transaction, e -> e.getExecutionType() == executionType && name.equals(e.getName()));
     for (Execution execution : executions) {
       ExecutionState executionState = getNeo4jExecutionState(transaction, execution.getId(), false);
-      if (executionState != null && !executionState.isFailed()) {
+      if (executionState != null && executionState.isFinishedSuccessfully()) {
         return execution;
       }
     }

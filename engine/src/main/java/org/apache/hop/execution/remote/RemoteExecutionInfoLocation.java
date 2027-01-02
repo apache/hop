@@ -388,7 +388,7 @@ public class RemoteExecutionInfoLocation implements IExecutionInfoLocation {
           findExecutions(e -> e.getExecutionType() == executionType && name.equals(e.getName()));
       for (Execution execution : executions) {
         ExecutionState executionState = getExecutionState(execution.getId());
-        if (executionState != null && !executionState.isFailed()) {
+        if (executionState != null && executionState.isFinishedSuccessfully()) {
           return execution;
         }
       }
