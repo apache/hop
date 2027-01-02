@@ -64,7 +64,7 @@ public class ConcatFieldHelper {
       throws HopException {
     Object[] outputRowData = createOutputRow(inputRowData, data, meta);
     if (data.fieldTrimTypes == null) {
-      prepareFields(data, meta);
+      prepareFields(data, meta, rowMeta);
     }
 
     // This runs for every row: build the target in one pass, no intermediate list or stream
@@ -77,7 +77,7 @@ public class ConcatFieldHelper {
 
     for (int i = 0; i < data.inputFieldIndexes.size(); i++) {
       int inputRowIndex = data.inputFieldIndexes.get(i);
-      IValueMeta valueMeta = rowMeta.getValueMeta(inputRowIndex);
+      IValueMeta valueMeta = data.fieldValueMetas[i];
       Object valueData = inputRowData[inputRowIndex];
 
       String value;
@@ -109,11 +109,15 @@ public class ConcatFieldHelper {
    * Work out the null string and trim type of every concatenated field once, rather than for every
    * row. Without output fields every input field is used, with no null string and no trimming.
    */
-  private static void prepareFields(ConcatFieldsData data, ConcatFieldsMeta meta) {
+  private static void prepareFields(
+      ConcatFieldsData data, ConcatFieldsMeta meta, IRowMeta rowMeta) {
     int nrFields = data.inputFieldIndexes.size();
     String[] nullStrings = new String[nrFields];
     int[] trimTypes = new int[nrFields];
+    data.fieldValueMetas = new IValueMeta[nrFields];
     for (int i = 0; i < nrFields; i++) {
+      // fieldString temporarily changes trim settings; never do that on shared row metadata.
+      data.fieldValueMetas[i] = rowMeta.getValueMeta(data.inputFieldIndexes.get(i)).clone();
       if (meta.getOutputFields().isEmpty()) {
         nullStrings[i] = "";
         trimTypes[i] = IValueMeta.TRIM_TYPE_NONE;

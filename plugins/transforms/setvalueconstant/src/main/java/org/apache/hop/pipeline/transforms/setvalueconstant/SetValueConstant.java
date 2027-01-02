@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.setvalueconstant;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
@@ -98,9 +99,10 @@ public class SetValueConstant extends BaseTransform<SetValueConstantMeta, SetVal
             }
           }
 
-          data.getFieldnrs()[i] = data.getOutputRowMeta().indexOfValue(check.getFieldName());
+          final int fieldIndex = data.getOutputRowMeta().indexOfValue(check.getFieldName());
+          data.getFieldnrs()[i] = fieldIndex;
 
-          if (data.getFieldnrs()[i] < 0) {
+          if (fieldIndex < 0) {
             logError(
                 BaseMessages.getString(
                     PKG, "SetValueConstant.Log.CanNotFindField", check.getFieldName()));
@@ -108,6 +110,16 @@ public class SetValueConstant extends BaseTransform<SetValueConstantMeta, SetVal
                 BaseMessages.getString(
                     PKG, "SetValueConstant.Log.CanNotFindField", check.getFieldName()));
           }
+
+          if (!Utils.isEmpty(check.getReplaceMask())) {
+            data.getConvertRowMeta()
+                .getValueMeta(fieldIndex)
+                .setConversionMask(check.getReplaceMask());
+          }
+          // Set the output storage before the metadata is handed off with the first row.
+          data.getOutputRowMeta()
+              .getValueMeta(fieldIndex)
+              .setStorageType(IValueMeta.STORAGE_TYPE_NORMAL);
 
           if (check.isEmptyString()) {
             // Just set empty string
@@ -130,42 +142,35 @@ public class SetValueConstant extends BaseTransform<SetValueConstantMeta, SetVal
       data.setFieldnr(data.getFieldnrs().length);
     } // end if first
 
+    final boolean errorHandling = getTransformMeta().isDoingErrorHandling();
+    // Keep the input intact for the error hop if a later replacement fails.
+    final Object[] output = errorHandling ? r.clone() : r;
     try {
-      updateField(r);
-      putRow(data.getOutputRowMeta(), r); // copy row to output rowset(s)
+      updateField(output);
     } catch (Exception e) {
-      if (getTransformMeta().isDoingErrorHandling()) {
-        // Simply add this row to the error row
-        putError(data.getOutputRowMeta(), r, 1, e.toString(), null, "SVC001");
-      } else {
-        logError(
-            BaseMessages.getString(PKG, "SetValueConstant.Log.ErrorInTransform", e.getMessage()));
-        setErrors(1);
-        stopAll();
-        setOutputDone(); // signal end to receiver(s)
-        return false;
+      if (errorHandling) {
+        putError(getInputRowMeta(), r, 1, e.toString(), null, "SVC001");
+        return true;
       }
+      logError(
+          BaseMessages.getString(PKG, "SetValueConstant.Log.ErrorInTransform", e.getMessage()));
+      setErrors(1);
+      stopAll();
+      setOutputDone(); // signal end to receiver(s)
+      return false;
     }
+
+    putRow(data.getOutputRowMeta(), output);
     return true;
   }
 
-  private void updateField(Object[] r) throws Exception {
-    // Loop through fields
+  private void updateField(Object[] r) throws HopValueException {
     for (int i = 0; i < data.getFieldnr(); i++) {
-      SetValueConstantMeta.Field field = meta.getFields().get(i);
-      // DO CONVERSION OF THE DEFAULT VALUE ...
-      // Entered by user
-      IValueMeta targetValueMeta = data.getOutputRowMeta().getValueMeta(data.getFieldnrs()[i]);
-      IValueMeta sourceValueMeta = data.getConvertRowMeta().getValueMeta(data.getFieldnrs()[i]);
-
-      if (!Utils.isEmpty(field.getReplaceMask())) {
-        sourceValueMeta.setConversionMask(field.getReplaceMask());
-      }
-
-      sourceValueMeta.setStorageType(IValueMeta.STORAGE_TYPE_NORMAL);
-      r[data.getFieldnrs()[i]] =
+      final int fieldIndex = data.getFieldnrs()[i];
+      final var targetValueMeta = data.getOutputRowMeta().getValueMeta(fieldIndex);
+      final var sourceValueMeta = data.getConvertRowMeta().getValueMeta(fieldIndex);
+      r[fieldIndex] =
           targetValueMeta.convertData(sourceValueMeta, data.getRealReplaceByValues()[i]);
-      targetValueMeta.setStorageType(IValueMeta.STORAGE_TYPE_NORMAL);
     }
   }
 }

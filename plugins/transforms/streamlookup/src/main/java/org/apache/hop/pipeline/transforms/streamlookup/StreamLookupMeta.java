@@ -36,6 +36,7 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
@@ -55,7 +56,14 @@ import org.apache.hop.pipeline.transform.stream.StreamIcon;
     documentationUrl = "/pipeline/transforms/streamlookup.html")
 @Getter
 @Setter
-public class StreamLookupMeta extends BaseTransformMeta<StreamLookup, StreamLookupData> {
+public class StreamLookupMeta extends BaseTransformMeta<StreamLookup, StreamLookupData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.COORDINATED;
+  }
+
   private static final Class<?> PKG = StreamLookupMeta.class;
   public static final String CONST_SPACES = "        ";
 

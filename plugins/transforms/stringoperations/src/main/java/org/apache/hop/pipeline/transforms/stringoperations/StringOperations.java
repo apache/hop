@@ -239,14 +239,9 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
       firstProcessRow();
     }
 
+    final Object[] output;
     try {
-      Object[] output = performStringOperations(r);
-      putRow(data.outputRowMeta, output);
-
-      if (checkFeedback(getLinesRead()) && isDetailed()) {
-        logDetailed(
-            BaseMessages.getString(PKG, "StringOperations.Log.LineNumber") + getLinesRead());
-      }
+      output = performStringOperations(r);
     } catch (HopException e) {
       String errorMessage;
 
@@ -262,6 +257,12 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
       }
       // Simply add this row to the error row
       putError(getInputRowMeta(), r, 1, errorMessage, null, "StringOperations001");
+      return true;
+    }
+
+    putRow(data.outputRowMeta, output);
+    if (checkFeedback(getLinesRead()) && isDetailed()) {
+      logDetailed(BaseMessages.getString(PKG, "StringOperations.Log.LineNumber") + getLinesRead());
     }
     return true;
   }

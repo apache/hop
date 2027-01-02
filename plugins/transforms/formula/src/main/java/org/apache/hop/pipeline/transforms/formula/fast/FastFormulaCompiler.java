@@ -23,6 +23,7 @@ import java.util.function.Function;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.pipeline.transforms.formula.fast.FastFormulaEvaluator.Node;
+import org.apache.hop.pipeline.transforms.formula.util.FormulaFieldsExtractor;
 
 /**
  * Decides whether a formula can run on the plain-Java fast path and, when it can, compiles it once
@@ -120,14 +121,28 @@ public final class FastFormulaCompiler {
     return compiled;
   }
 
-  private static CompiledFormula compileUncached(String resolvedFormula, List<String> fieldNames) {
-    Map<String, Integer> fieldIndex = new LinkedHashMap<>();
+  /** Returns estimated expression work, or -1 if the expression is outside the fast subset. */
+  public static int estimateInlineWork(final String expression) {
+    try {
+      return parse(expression, FormulaFieldsExtractor.getFormulaFieldList(expression)).inlineWork;
+    } catch (RuntimeException | StackOverflowError e) {
+      // Malformed, unsupported, or excessively nested expressions have unknown cost.
+      return -1;
+    }
+  }
+
+  private static Node parse(final String expression, final List<String> fieldNames) {
+    final var fieldIndex = new LinkedHashMap<String, Integer>();
     for (int i = 0; i < fieldNames.size(); i++) {
       fieldIndex.putIfAbsent(fieldNames.get(i), i);
     }
+    return FastFormulaEvaluator.parse(expression, fieldIndex);
+  }
+
+  private static CompiledFormula compileUncached(String resolvedFormula, List<String> fieldNames) {
     final Node root;
     try {
-      root = FastFormulaEvaluator.parse(resolvedFormula, fieldIndex);
+      root = parse(resolvedFormula, fieldNames);
     } catch (RuntimeException e) {
       // Any parse-time failure (unsupported construct, malformed literal, etc.) means the formula
       // is not eligible; fall back to the POI path instead of crashing initialization.

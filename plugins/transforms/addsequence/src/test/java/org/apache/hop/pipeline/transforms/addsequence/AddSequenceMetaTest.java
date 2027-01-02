@@ -44,6 +44,7 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.metadata.validation.ReferencedDatabaseConnectionChecker;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.apache.hop.pipeline.transforms.loadsave.LoadSaveTester;
@@ -89,6 +90,68 @@ class AddSequenceMetaTest {
             new HashMap<>(),
             new HashMap<>());
     loadSaveTester.testSerialization();
+  }
+
+  @Test
+  void inlineChainingRequiresCounterOnlyWithoutConfigurationInput() {
+    AddSequenceMeta meta = new AddSequenceMeta();
+    meta.setDefault();
+    new PipelineMeta().addTransform(new TransformMeta("Add sequence", meta));
+    assertTrue(meta.supportsInlineChaining());
+
+    meta.setConfigurationTransform("Max query");
+    assertFalse(meta.supportsInlineChaining());
+    meta.setConfigurationTransform(null);
+
+    meta.setDatabaseUsed(true);
+    assertFalse(meta.supportsInlineChaining(), "Both modes enabled");
+    meta.setCounterUsed(false);
+    assertFalse(meta.supportsInlineChaining(), "Database only");
+    meta.setDatabaseUsed(false);
+    assertFalse(meta.supportsInlineChaining(), "Neither mode enabled");
+  }
+
+  @Test
+  void estimatesInlineCostForCounterAndDatabaseModes() {
+    final var meta = new AddSequenceMeta();
+    final var variables = new Variables();
+    meta.setDefault();
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(variables));
+
+    meta.setConfigurationTransform("Max query");
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+
+    meta.setConfigurationTransform(null);
+    meta.setCounterUsed(false);
+    meta.setDatabaseUsed(true);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+  }
+
+  @Test
+  void inlineChainingRequiresAnUnsharedCounter() {
+    AddSequenceMeta meta = new AddSequenceMeta();
+    meta.setDefault();
+    assertFalse(meta.supportsInlineChaining(), "Cannot assess sharing without a pipeline");
+    TransformMeta owner = new TransformMeta("Add sequence", meta);
+    PipelineMeta pipeline = new PipelineMeta();
+    pipeline.addTransform(owner);
+
+    owner.setCopies(2);
+    assertFalse(meta.supportsInlineChaining());
+    owner.setCopiesString("${COPIES}");
+    assertFalse(meta.supportsInlineChaining());
+    owner.setCopies(1);
+    assertTrue(meta.supportsInlineChaining());
+
+    AddSequenceMeta peer = new AddSequenceMeta();
+    peer.setDefault();
+    peer.setCounterName("${COUNTER_NAME}");
+    pipeline.addTransform(new TransformMeta("Other sequence", peer));
+    assertFalse(meta.supportsInlineChaining(), "Peer name can resolve to the output field");
+    assertFalse(peer.supportsInlineChaining());
+    peer.setCounterUsed(false);
+    peer.setDatabaseUsed(true);
+    assertTrue(meta.supportsInlineChaining());
   }
 
   @Test

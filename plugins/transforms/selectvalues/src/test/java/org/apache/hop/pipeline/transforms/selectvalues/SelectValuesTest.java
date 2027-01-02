@@ -18,14 +18,21 @@
 package org.apache.hop.pipeline.transforms.selectvalues;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,11 +46,14 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaBigNumber;
+import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
@@ -74,6 +84,26 @@ class SelectValuesTest {
         TransformMockUtil.getTransformMockHelper(
             SelectValuesMeta.class, SelectValuesData.class, "SelectValuesTest");
     when(helper.transformMeta.isDoingErrorHandling()).thenReturn(true);
+  }
+
+  @Test
+  void estimatesInlineCostForProjectionAndConversion() {
+    final var meta = new SelectValuesMeta();
+    final var variables = new Variables();
+    final var selected = new SelectField();
+    selected.setName(SELECTED_FIELD);
+    selected.setRename("renamed");
+    meta.getSelectOption().getSelectFields().add(selected);
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(variables));
+
+    final var change = new SelectMetadataChange();
+    change.setName("renamed");
+    change.setType(ValueMetaFactory.getValueMetaName(IValueMeta.TYPE_INTEGER));
+    meta.getSelectOption().getMeta().add(change);
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(variables));
+
+    meta.setSelectOption(null);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
   }
 
   private void configureTransform(SelectValuesMeta meta, SelectValuesData data) throws Exception {
@@ -281,6 +311,45 @@ class SelectValuesTest {
 
     iValueMeta = transform2.rowMeta.getValueMeta(0);
     assertEquals(ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK, iValueMeta.getConversionMask());
+  }
+
+  @Test
+  void downstreamFailureIsNotDivertedAsASelectValuesError() throws Exception {
+    configureProjection();
+    HopTransformException downstream = new HopTransformException("downstream failed");
+    doThrow(downstream).when(transform).putRow(any(IRowMeta.class), any(Object[].class));
+
+    assertSame(downstream, assertThrows(HopTransformException.class, transform::processRow));
+    verify(transform, never()).putError(any(), any(), anyLong(), any(), any(), any());
+  }
+
+  @Test
+  void rowLevelLoggingUsesTheValueBeforeHandoff() throws Exception {
+    configureProjection();
+    doReturn(true).when(transform).isRowLevel();
+    doAnswer(
+            invocation -> {
+              Object[] emitted = invocation.getArgument(1);
+              emitted[0] = "mutated downstream";
+              return null;
+            })
+        .when(transform)
+        .putRow(any(IRowMeta.class), any(Object[].class));
+
+    assertTrue(transform.processRow());
+    verify(transform, never()).logRowlevel(contains("mutated downstream"));
+    verify(transform, times(2)).logRowlevel(contains("a string"));
+  }
+
+  private void configureProjection() throws Exception {
+    SelectValuesMeta meta = new SelectValuesMeta();
+    SelectField field = new SelectField();
+    field.setName(SELECTED_FIELD);
+    meta.getSelectOption().getSelectFields().add(field);
+    SelectValuesData data = new SelectValuesData();
+    data.select = true;
+    data.firstselect = true;
+    configureTransform(meta, data);
   }
 
   @Test

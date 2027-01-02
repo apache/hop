@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
@@ -52,6 +53,20 @@ class GetVariableMetaTest {
     GetVariableMeta meta = new GetVariableMeta();
     assertTrue(meta.canStartWithoutInput());
     assertTrue(meta.consumesMainInput());
+  }
+
+  @Test
+  void inlineChainingRequiresImmutableCachedValues() throws Exception {
+    HopEnvironment.init();
+    GetVariableMeta meta = new GetVariableMeta();
+    GetVariableMeta.FieldDefinition field = new GetVariableMeta.FieldDefinition();
+    field.setFieldType("String");
+    meta.getFieldDefinitions().add(field);
+
+    assertTrue(meta.supportsInlineChaining());
+
+    field.setFieldType("Date");
+    assertFalse(meta.supportsInlineChaining());
   }
 
   @Test

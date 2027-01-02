@@ -26,6 +26,7 @@ import org.apache.hop.pipeline.transform.ITransformData;
 public class IfNullData extends BaseTransformData implements ITransformData {
 
   public IRowMeta outputRowMeta;
+  public IRowMeta conversionTargetRowMeta;
   public IRowMeta convertRowMeta;
 
   public int[] fieldnrs;

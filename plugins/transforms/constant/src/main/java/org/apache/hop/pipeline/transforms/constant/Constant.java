@@ -306,15 +306,14 @@ public class Constant extends BaseTransform<ConstantMeta, ConstantData> {
     // Add the constant data to the end of the row.
     r = RowDataUtil.addRowData(r, getInputRowMeta().size(), data.getConstants().getData());
 
+    // Inline downstream transforms may mutate the row during putRow().
+    final var rowDescription = isRowLevel() ? data.outputMeta.getString(r) : null;
     putRow(data.outputMeta, r);
 
-    if (isRowLevel()) {
+    if (rowDescription != null) {
       logRowlevel(
           BaseMessages.getString(
-              PKG,
-              "Constant.Log.Wrote.Row",
-              Long.toString(getLinesWritten()),
-              data.outputMeta.getString(r)));
+              PKG, "Constant.Log.Wrote.Row", Long.toString(getLinesWritten()), rowDescription));
     }
 
     if (checkFeedback(getLinesWritten()) && isBasic()) {

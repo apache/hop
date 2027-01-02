@@ -41,6 +41,7 @@ import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.jetbrains.annotations.NotNull;
 
@@ -56,6 +57,17 @@ import org.jetbrains.annotations.NotNull;
 @Setter
 public class StringOperationsMeta
     extends BaseTransformMeta<StringOperations, StringOperationsData> {
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    // Operations such as escaping and case conversion scan and may copy the input strings.
+    return InlineChainingCost.MODERATE;
+  }
 
   private static final Class<?> PKG = StringOperationsMeta.class;
   public static final String CONST_SPACES = "        ";

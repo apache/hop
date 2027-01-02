@@ -32,6 +32,7 @@ import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
@@ -89,6 +90,59 @@ class ConditionTest {
 
     assertTrue(condition.evaluate(rowMeta1, new Object[] {1.0, 2.0, 1.0}));
     assertTrue(condition.evaluate(rowMeta2, new Object[] {2.0, 1.0, 1.0}));
+  }
+
+  @Test
+  void preparedCompositeUsesFieldPositionsOnlyForItsBoundMetadata() throws Exception {
+    final var firstLayout = new RowMeta();
+    firstLayout.addValueMeta(new ValueMetaInteger("left"));
+    firstLayout.addValueMeta(new ValueMetaInteger("right"));
+    firstLayout.addValueMeta(new ValueMetaInteger("other"));
+    final var secondLayout = new RowMeta();
+    secondLayout.addValueMeta(new ValueMetaInteger("other"));
+    secondLayout.addValueMeta(new ValueMetaInteger("left"));
+    secondLayout.addValueMeta(new ValueMetaInteger("right"));
+
+    final var comparison = new Condition("LEFT", Function.EQUAL, "right", null);
+    final var condition = new Condition();
+    condition.addCondition(comparison);
+    final Object[] firstRow = {1L, 1L, 2L};
+    final Object[] secondRow = {2L, 1L, 1L};
+
+    condition.prepareFieldPositions(firstLayout);
+    assertTrue(condition.evaluate(firstLayout, firstRow));
+    assertTrue(condition.evaluate(secondLayout, secondRow));
+    assertTrue(condition.evaluate(firstLayout, firstRow));
+
+    condition.prepareFieldPositions(firstLayout);
+    condition.clearFieldPositions();
+    comparison.setRightValueName("other");
+    assertFalse(condition.evaluate(firstLayout, firstRow));
+  }
+
+  @Test
+  void preparationDoesNotEvaluateShortCircuitedOperands() throws Exception {
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("gate"));
+    rowMeta.addValueMeta(new ValueMetaString("left"));
+    final var comparison =
+        new Condition(
+            Operator.OR,
+            "left",
+            Function.EQUAL,
+            "missing",
+            new ValueMetaAndData("constant", "same"));
+    final var condition = new Condition();
+    condition.addCondition(new Condition("gate", Function.NOT_NULL, null, null));
+    condition.addCondition(comparison);
+
+    condition.prepareFieldPositions(rowMeta);
+    assertTrue(condition.evaluate(rowMeta, new Object[] {"skip right operand", "same"}));
+    assertNotNull(comparison.getRightValue());
+    // Once evaluated, the missing named field still takes precedence over the constant.
+    assertThrows(
+        HopRuntimeException.class, () -> condition.evaluate(rowMeta, new Object[] {null, "same"}));
+    assertNull(comparison.getRightValue());
   }
 
   @Test

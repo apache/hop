@@ -129,6 +129,49 @@ import org.w3c.dom.Node;
  */
 @HopMetadataObject(xmlKey = "type", objectFactory = ITransformMeta.TransformFactory.class)
 public interface ITransformMeta extends ILegacyXml {
+
+  /**
+   * Whether the current configuration can run with synchronous, same-thread row handoffs. A
+   * certified consumer reads exactly one ordinary row per data call and handles EOF in a separate
+   * call. A certified source may head a chain without an incoming binding. Each output may be
+   * consumed before putRow returns; there is no limit on the number of emissions per call. Row
+   * ownership passes at emission. Implementations must not depend on concurrent downstream
+   * progress, async row access, early termination, or a later batch flush. Use ordinary row APIs
+   * (including putRowTo on a bound route), and do not cache rowset bindings before processing
+   * starts. The engine can still run the transform on a separate worker.
+   */
+  default boolean supportsInlineChaining() {
+    return false;
+  }
+
+  /**
+   * Estimate per-row processing for automatic chaining at plan time. Each plugin chooses its own
+   * criteria and thresholds. Do not execute expressions or sample rows; report HEAVY when unknown.
+   * This hint cannot opt a transform into synchronous delivery.
+   */
+  default InlineChainingCost estimateInlineChainingCost(IVariables variables) {
+    return InlineChainingCost.HEAVY;
+  }
+
+  /**
+   * Whether this configuration can inline one of its targeted outputs while leaving its other
+   * outputs buffered. Each input may transfer ownership to at most one destination via {@code
+   * putRowTo}, without depending on another output's progress. The planner still checks whether the
+   * named destination is a forward route outside any split/rejoin region.
+   */
+  default boolean supportsTargetedInlineOutput(String destination) {
+    return false;
+  }
+
+  /**
+   * Whether this configuration is a finite source whose inline output can wait for a full batch or
+   * end of input. Streaming and unknown sources must keep immediate delivery. This is only
+   * consulted for an eligible chain head without incoming rowsets.
+   */
+  default boolean isBoundedInlineSource() {
+    return false;
+  }
+
   /** Set default values */
   void setDefault();
 

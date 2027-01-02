@@ -19,10 +19,19 @@ package org.apache.hop.pipeline.transforms.ifnull;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -42,6 +51,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +61,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Tests for IfNull transform */
 class IfNullTest {
@@ -191,6 +202,73 @@ class IfNullTest {
     IRowSet outputRowSet = transform.getOutputRowSets().get(0);
 
     assertRowSetMatches("", expectedRow, outputRowSet);
+  }
+
+  @Test
+  void localConversionFailureGoesToErrorHopAndProcessingContinues() throws HopException {
+    final var output = new QueueRowSet();
+    final var rejected = new QueueRowSet();
+    final var errorTarget = mock(TransformMeta.class);
+    when(errorTarget.getName()).thenReturn("rejected");
+    final var errorMeta = new TransformErrorMeta(smh.transformMeta, errorTarget);
+    errorMeta.setEnabled(true);
+    errorMeta.setErrorDescriptionsValueName("description");
+    errorMeta.setErrorCodesValueName("code");
+    when(smh.transformMeta.getTransformErrorMeta()).thenReturn(errorMeta);
+    when(smh.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    output.setThreadNameFromToCopy("IfNull", 0, "accepted", 0);
+    rejected.setThreadNameFromToCopy("IfNull", 0, "rejected", 0);
+
+    final var meta = new IfNullMeta();
+    meta.setReplaceAllByValue("not an integer");
+    final var transform =
+        new IfNull(smh.transformMeta, meta, new IfNullData(), 0, smh.pipelineMeta, smh.pipeline);
+    assertTrue(transform.init());
+    transform.setInputRowMeta(buildInputRowMeta(new ValueMetaInteger("i")));
+    transform.addRowSetToInputRowSets(
+        smh.getMockInputRowSet(new Object[] {null}, new Object[] {3L}));
+    transform.setOutputRowSets(new ArrayList<>(List.of(output, rejected)));
+    transform.identifyErrorOutput();
+
+    assertTrue(transform.processRow());
+    assertNull(output.getRow());
+    final var errorRow = rejected.getRow();
+    assertNotNull(errorRow);
+    assertNull(errorRow[0]);
+    assertTrue(errorRow[1].toString().contains("not an integer"));
+    assertEquals("IFNULL001", errorRow[2]);
+    assertEquals(1, transform.getLinesRejected());
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+    assertEquals(3L, output.getRow()[0]);
+    assertEquals(0, transform.getErrors());
+    assertNull(rejected.getRow());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void downstreamFailureEscapesWithoutLocalErrorHandling(boolean errorHandling)
+      throws HopException {
+    when(smh.transformMeta.isDoingErrorHandling()).thenReturn(errorHandling);
+    final var meta = new IfNullMeta();
+    meta.setReplaceAllByValue("7");
+    assertTrue(meta.supportsInlineChaining());
+    final var transform =
+        spy(
+            new IfNull(
+                smh.transformMeta, meta, new IfNullData(), 0, smh.pipelineMeta, smh.pipeline));
+    assertTrue(transform.init());
+    transform.setInputRowMeta(buildInputRowMeta(new ValueMetaInteger("i")));
+    final Object[] input = {null};
+    transform.addRowSetToInputRowSets(buildInputRowSet(input));
+    final var downstreamFailure = new HopTransformException("downstream failure");
+    doThrow(downstreamFailure).when(transform).putRow(any(), any());
+
+    assertSame(downstreamFailure, assertThrows(HopTransformException.class, transform::processRow));
+    assertEquals(7L, input[0]);
+    assertEquals(0, transform.getErrors());
+    assertEquals(0, transform.getLinesRejected());
   }
 
   /** The three ways to pick what is replaced. */

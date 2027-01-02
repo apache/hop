@@ -16,6 +16,7 @@
  */
 package org.apache.hop.pipeline.transforms.execsqlrow;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.Arrays;
@@ -28,6 +29,8 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.inject.HopMetadataInjector;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.transforms.loadsave.LoadSaveTester;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +63,12 @@ class ExecSqlRowMetaTest {
     Map<String, String> setterMap = new HashMap<>();
 
     loadSaveTester = new LoadSaveTester(testMetaClass, attributes, getterMap, setterMap);
+  }
+
+  @Test
+  void declaresReadAnyBufferInputMode() {
+    final BufferDeadlockCapabilities capabilities = new ExecSqlRowMeta();
+    assertEquals(InputMode.READ_ANY, capabilities.bufferInputMode());
   }
 
   @Test

@@ -35,6 +35,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /** This class knows how to handle the MetaData for the XML output transform */
@@ -121,6 +122,17 @@ public class AddXmlMeta extends BaseTransformMeta<AddXml, AddXmlData> {
     rootNode = "Row";
     omitDetails = new OmitDetails();
     outputFields = new ArrayList<>();
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    // Each row can require formatting and escaping multiple values into an XML document.
+    return InlineChainingCost.HEAVY;
   }
 
   @Override

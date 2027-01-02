@@ -21,9 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -31,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import org.apache.hop.core.Counters;
@@ -376,6 +379,108 @@ class AddSequenceTest {
     assertEquals(3L, result.get(2)[2]);
 
     addSequence.dispose();
+  }
+
+  @Test
+  void counterNameCanStillShareAnotherTransformsOutputFieldKey() throws HopException {
+    AddSequenceMeta implicitName = new AddSequenceMeta();
+    implicitName.setDefault();
+    implicitName.setValueName("id");
+    AddSequenceMeta explicitName = new AddSequenceMeta();
+    explicitName.setDefault();
+    explicitName.setValueName("other_id");
+    explicitName.setCounterName("${COUNTER_NAME}");
+    explicitName.setStartAtByValue(100);
+    when(transformMockHelper.pipeline.getContainerId()).thenReturn("shared-counter");
+
+    AddSequence first = newSequence(implicitName);
+    AddSequence second = newSequence(explicitName);
+    second.setVariable("COUNTER_NAME", "id");
+    try {
+      assertTrue(first.init());
+      assertTrue(second.init());
+      assertSame(first.getData().counter, second.getData().counter);
+      RowMeta emptyInput = new RowMeta();
+      assertEquals(1L, first.addSequence(emptyInput, new Object[0])[0]);
+      assertEquals(2L, second.addSequence(emptyInput, new Object[0])[0]);
+      assertEquals(3L, first.addSequence(emptyInput, new Object[0])[0]);
+    } finally {
+      second.dispose();
+      first.dispose();
+    }
+  }
+
+  private AddSequence newSequence(AddSequenceMeta meta) {
+    return new AddSequence(
+        transformMockHelper.transformMeta,
+        meta,
+        new AddSequenceData(),
+        0,
+        transformMockHelper.pipelineMeta,
+        transformMockHelper.pipeline);
+  }
+
+  static Stream<Arguments> counterRanges() {
+    return Stream.of(Arguments.of(5L, 2L, 7L), Arguments.of(7L, -2L, 5L));
+  }
+
+  @ParameterizedTest
+  @MethodSource("counterRanges")
+  void logsCounterOutputBeforeUnlockedHandoff(long start, long increment, long maximum)
+      throws HopException {
+    AddSequenceMeta meta = new AddSequenceMeta();
+    meta.setDefault();
+    meta.setValueName("id");
+    meta.setStartAtByValue(start);
+    meta.setIncrementByValue(increment);
+    meta.setMaxValueByValue(maximum);
+    when(transformMockHelper.pipeline.getContainerId()).thenReturn("counter-handoff");
+    when(transformMockHelper.iLogChannel.isRowLevel()).thenReturn(true);
+    AddSequence sequence = spy(newSequence(meta));
+    assertTrue(sequence.init());
+    try {
+      RowMeta inputMeta = new RowMeta();
+      inputMeta.addValueMeta(new ValueMetaString("name"));
+      sequence.setInputRowMeta(inputMeta);
+      doReturn(new Object[] {"Alice"})
+          .doReturn(new Object[] {"Bob", null})
+          .doReturn(new Object[] {"Charlie"})
+          .doReturn(null)
+          .when(sequence)
+          .getRow();
+      List<Long> values = new ArrayList<>();
+      doAnswer(
+              invocation -> {
+                assertFalse(Thread.holdsLock(sequence));
+                assertFalse(Thread.holdsLock(transformMockHelper.pipeline));
+                IRowMeta outputMeta = invocation.getArgument(0);
+                Object[] row = invocation.getArgument(1);
+                assertEquals(2, outputMeta.size());
+                assertEquals("id", outputMeta.getValueMeta(1).getName());
+                values.add((Long) row[1]);
+                verify(transformMockHelper.iLogChannel)
+                    .logRowlevel(
+                        BaseMessages.getString(AddSequence.class, "AddSequence.Log.WriteRow")
+                            + values.size()
+                            + " : "
+                            + outputMeta.getString(row));
+                // A synchronous consumer owns the row and can mutate it before putRow returns.
+                row[1] = -1L;
+                return invocation.callRealMethod();
+              })
+          .when(sequence)
+          .putRow(any(), any());
+
+      assertTrue(sequence.processRow());
+      assertTrue(sequence.processRow());
+      assertTrue(sequence.processRow());
+      assertFalse(sequence.processRow());
+      assertEquals(List.of(start, maximum, start), values);
+      assertEquals(1, inputMeta.size());
+      assertEquals(3L, sequence.getLinesWritten());
+    } finally {
+      sequence.dispose();
+    }
   }
 
   /** Test processRow() method with database-based sequence */

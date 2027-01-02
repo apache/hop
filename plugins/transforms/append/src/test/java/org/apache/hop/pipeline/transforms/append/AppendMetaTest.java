@@ -19,13 +19,44 @@ package org.apache.hop.pipeline.transforms.append;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.Test;
 
 class AppendMetaTest {
+
+  @Test
+  void declaresCoordinatedBufferInputMode() {
+    final BufferDeadlockCapabilities capabilities = new AppendMeta();
+    assertEquals(InputMode.COORDINATED, capabilities.bufferInputMode());
+  }
+
+  @Test
+  void declaresConfiguredHeadAsFirstBufferInput() {
+    final var meta = new AppendMeta();
+    meta.setHeadTransformName("input-b");
+    meta.setTailTransformName("input-a");
+
+    assertEquals("input-b", meta.bufferFirstInput());
+  }
+
+  @Test
+  void leavesFirstBufferInputUnknownForIncompleteOrDuplicatePair() {
+    final var meta = new AppendMeta();
+    meta.setTailTransformName("input-b");
+    assertNull(meta.bufferFirstInput());
+
+    meta.setHeadTransformName("INPUT-B");
+    assertNull(meta.bufferFirstInput());
+
+    meta.setTailTransformName("  ");
+    assertNull(meta.bufferFirstInput());
+  }
 
   @Test
   void testXmlRoundTrip() throws Exception {

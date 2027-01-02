@@ -29,17 +29,22 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.Condition;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
+import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.PipelineBufferDeadlockAnalyzer;
+import org.apache.hop.pipeline.analysis.StaticRow;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -50,6 +55,108 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class FilterRowsMetaTest {
+  @Test
+  void inlineChainingCostIsLightForSixSimpleCriteriaAndModerateForSeven() {
+    final var meta = new FilterRowsMeta();
+    final var condition = new Condition();
+    meta.setCondition(condition);
+    for (int i = 0; i < 6; i++) {
+      condition.addCondition(simpleCriterion());
+    }
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(null));
+
+    condition.addCondition(simpleCriterion());
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(null));
+  }
+
+  @Test
+  void inlineChainingCostIsHeavyForDeeplyNestedCriteria() {
+    final var meta = new FilterRowsMeta();
+    var condition = simpleCriterion();
+    for (int i = 0; i < 4; i++) {
+      final var parent = new Condition();
+      parent.addCondition(simpleCriterion());
+      parent.addCondition(condition);
+      condition = parent;
+    }
+    meta.setCondition(condition);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(null));
+  }
+
+  @Test
+  void inlineChainingCostAccountsForPerRowRegexCompilationAndDynamicPatterns() {
+    final var meta = new FilterRowsMeta();
+    final var condition = simpleCriterion();
+    condition.setFunction(Condition.Function.REGEXP);
+    condition.setRightValueName(null);
+    final var value = new Condition.CValue();
+    value.setText("${FILTER_PATTERN}");
+    condition.setRightValue(value);
+    meta.setCondition(condition);
+    final var variables = new Variables();
+    variables.setVariable("FILTER_PATTERN", "a.b");
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(variables));
+
+    variables.setVariable("FILTER_PATTERN", "((a+)+)+$");
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+    assertEquals("${FILTER_PATTERN}", value.getText());
+
+    variables.setVariable("FILTER_PATTERN", "a.b");
+    condition.setRightValueName("patternField");
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+  }
+
+  private static Condition simpleCriterion() {
+    final var condition = new Condition();
+    condition.setLeftValueName("left");
+    condition.setFunction(EQUAL);
+    condition.setRightValueName("right");
+    return condition;
+  }
+
+  @Test
+  void staticRoutingUsesTypedConditionsAndBothConfiguredTargets() throws Exception {
+    RowMeta schema = new RowMeta();
+    schema.addValueMeta(new ValueMetaInteger("route"));
+    StaticRow row = new StaticRow(schema);
+    row.setConstant(0, 7L);
+    TransformMeta source =
+        new TransformMeta(
+            "Source",
+            new DummyMeta() {
+              @Override
+              public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+                return row;
+              }
+            });
+    FilterRowsMeta filterMeta = new FilterRowsMeta();
+    Condition condition =
+        new Condition(
+            "route",
+            Condition.Function.EQUAL,
+            null,
+            new ValueMetaAndData(new ValueMetaInteger("expected"), 7L));
+    filterMeta.setCondition(condition);
+    filterMeta.setTrueTransformName("Left");
+    filterMeta.setFalseTransformName("Right");
+    TransformMeta filter = new TransformMeta("Filter", filterMeta);
+    TransformMeta left = new TransformMeta("Left", new DummyMeta());
+    TransformMeta right = new TransformMeta("Right", new DummyMeta());
+    TransformMeta sink = new TransformMeta("Sink", new DummyMeta());
+    PipelineMeta pipeline = new PipelineMeta();
+    List.of(source, filter, left, right, sink).forEach(pipeline::addTransform);
+    Set.of(
+            new PipelineHopMeta(source, filter),
+            new PipelineHopMeta(filter, left),
+            new PipelineHopMeta(filter, right),
+            new PipelineHopMeta(left, sink),
+            new PipelineHopMeta(right, sink))
+        .forEach(pipeline::addPipelineHop);
+
+    assertEquals(0, PipelineBufferDeadlockAnalyzer.observationHops(pipeline).size());
+    condition.getRightValue().setText("${ROUTE}");
+    assertEquals(2, PipelineBufferDeadlockAnalyzer.observationHops(pipeline).size());
+  }
 
   @BeforeEach
   void setUpLoadSave() throws Exception {

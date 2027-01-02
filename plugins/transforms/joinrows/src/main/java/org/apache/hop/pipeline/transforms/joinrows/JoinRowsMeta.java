@@ -36,6 +36,8 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IStringObjectConverter;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
@@ -56,7 +58,24 @@ import org.apache.hop.pipeline.transform.stream.StreamIcon;
     excludedEngines = {"Beam*"})
 @Getter
 @Setter
-public class JoinRowsMeta extends BaseTransformMeta<JoinRows, JoinRowsData> {
+public class JoinRowsMeta extends BaseTransformMeta<JoinRows, JoinRowsData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.COORDINATED;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.CARTESIAN;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+    return StaticRow.concatenate(inputs);
+  }
+
   private static final Class<?> PKG = JoinRowsMeta.class;
 
   @HopMetadataProperty(

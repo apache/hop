@@ -48,8 +48,9 @@ public class FilterRows extends BaseTransform<FilterRowsMeta, FilterRowsData> {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
-  private synchronized boolean keepRow(IRowMeta rowMeta, Object[] row) throws HopException {
+  private boolean keepRow(IRowMeta rowMeta, Object[] row) throws HopException {
     try {
+      // Each transform copy owns its condition and evaluates it on its pipeline worker.
       return data.condition.evaluate(rowMeta, row);
     } catch (Exception e) {
       String message =
@@ -83,6 +84,8 @@ public class FilterRows extends BaseTransform<FilterRowsMeta, FilterRowsData> {
 
       // if filter refers to non-existing fields, throw exception
       checkNonExistingFields();
+      // The runtime condition and its metadata snapshot are private to this transform copy.
+      data.condition.prepareFieldPositions(data.conditionRowMeta);
 
       // Cache the position of the IRowSet for the output.
       //

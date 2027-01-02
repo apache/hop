@@ -22,13 +22,17 @@ import static org.apache.hop.core.Condition.Function.REGEXP;
 import static org.apache.hop.core.Condition.Function.SMALLER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
@@ -36,9 +40,14 @@ import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.stream.Stream;
+import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Condition;
 import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.IRowSet;
+import org.apache.hop.core.InlineRowSet;
+import org.apache.hop.core.LockFreeRowSet;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
@@ -53,10 +62,13 @@ import org.apache.hop.core.row.value.ValueMetaTimestamp;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
+import org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration;
+import org.apache.hop.pipeline.transform.RowAdapter;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -257,26 +269,35 @@ class FilterRowsTest {
     Condition condition = new Condition();
     condition.setLeftValueName("value");
     condition.setFunction(SMALLER);
+    condition.setRightValueName("");
     condition.setRightValue(ten);
 
-    FilterRows transform = spy(createTransform(condition));
+    final var transform = spy(createTransform(condition));
     assertTrue(transform.init());
 
-    RowMeta inputRowMeta = new RowMeta();
-    ValueMetaInteger value = new ValueMetaInteger("value");
+    final var schema = new RowMeta();
+    final var value = new ValueMetaInteger("value");
     value.setSortedDescending(true);
-    inputRowMeta.addValueMeta(value);
+    schema.addValueMeta(value);
+    final var conditionRowMeta = spy(schema.clone());
+    final var inputRowMeta = spy(schema);
+    doReturn(schema.clone(), conditionRowMeta).when(inputRowMeta).clone();
     transform.setInputRowMeta(inputRowMeta);
 
-    Object[] row = {5L};
-    doReturn(row).when(transform).getRow();
+    final Object[] accepted = {5L};
+    final Object[] rejected = {15L};
+    doReturn(accepted, rejected, (Object) null).when(transform).getRow();
     doNothing().when(transform).putRow(any(IRowMeta.class), any(Object[].class));
 
-    transform.processRow();
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
 
-    // 5 < 10: kept, so the descending sort order did not invert the comparison
+    // Only 5 < 10 is kept: the descending sort order did not invert the comparison.
+    verify(transform).putRow(any(IRowMeta.class), same(accepted));
     verify(transform).putRow(any(IRowMeta.class), any(Object[].class));
-    // the hop's row metadata is shared with the previous transform and stays untouched
+    // One lookup to normalize sort order and one to prepare the condition; none during evaluation.
+    verify(conditionRowMeta, times(2)).indexOfValue("value");
     assertTrue(inputRowMeta.getValueMeta(0).isSortedDescending());
   }
 
@@ -331,6 +352,132 @@ class FilterRowsTest {
     assertTrue(filterTo("", "rejected", true).init());
     assertTrue(filterTo(null, null, true).init());
     assertTrue(filterTo("accepted", "rejected", false).init());
+  }
+
+  @ParameterizedTest
+  @MethodSource("singleRouteConfigurations")
+  void inlineEligibleFilterPreservesSingleRouteAndDrops(
+      String trueTarget, String falseTarget, boolean sendTrue, boolean sendFalse) throws Exception {
+    final var transform = spy(filterTo(trueTarget, falseTarget, true));
+    // Only the accepted hop is physical; an explicit route to the disabled hop drops rows.
+    transform.getPipelineMeta().getPipelineHop(1).setEnabled(false);
+    final var accepted = mock(IRowSet.class);
+    doReturn(accepted).when(transform).findOutputRowSet("filter", 0, "accepted", 0);
+    doNothing().when(transform).putRowTo(any(IRowMeta.class), any(Object[].class), any());
+    doNothing().when(transform).putRow(any(IRowMeta.class), any(Object[].class));
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    transform.setInputRowMeta(rowMeta);
+    final Object[] alice = {"Alice"};
+    final Object[] bob = {"Bob"};
+    doReturn(alice, bob, (Object) null).when(transform).getRow();
+
+    assertTrue(transform.getMeta().supportsInlineChaining());
+    assertTrue(transform.init());
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+    verify(transform, times(3)).getRow();
+
+    if (trueTarget == null && falseTarget == null) {
+      verify(transform).putRow(any(IRowMeta.class), same(alice));
+      verify(transform, times(0)).putRow(any(IRowMeta.class), same(bob));
+      verify(transform, times(0)).putRowTo(any(IRowMeta.class), any(Object[].class), any());
+    } else {
+      verify(transform, times(0)).putRow(any(IRowMeta.class), any(Object[].class));
+      verify(transform, times(sendTrue ? 1 : 0))
+          .putRowTo(any(IRowMeta.class), same(alice), same(accepted));
+      verify(transform, times(sendFalse ? 1 : 0))
+          .putRowTo(any(IRowMeta.class), same(bob), same(accepted));
+      verify(transform, times((sendTrue ? 1 : 0) + (sendFalse ? 1 : 0)))
+          .putRowTo(any(IRowMeta.class), any(Object[].class), any());
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("targetedHandoffModes")
+  @Timeout(30)
+  void targetedFilterRoutesRowsAcrossInlineAndBufferedHops(
+      boolean inline, boolean lockFree, Class<? extends IRowSet> acceptedHandoff) throws Exception {
+    final var pipelineMeta = filterTo("accepted", "rejected", true).getPipelineMeta();
+    final var source = new TransformMeta("source", new DummyMeta());
+    final var sink = new TransformMeta("accepted sink", new DummyMeta());
+    pipelineMeta.addTransform(source);
+    pipelineMeta.addTransform(sink);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(source, pipelineMeta.findTransform("filter")));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(pipelineMeta.findTransform("accepted"), sink));
+
+    final var pipeline = new LocalPipelineEngine(pipelineMeta);
+    final var config =
+        (LocalPipelineRunConfiguration)
+            pipeline.getPipelineRunConfiguration().getEngineRunConfiguration();
+    config.setEnableInlineChaining(inline);
+    config.setLockFreeRowSets(lockFree);
+    config.setRowSetSize("4");
+    pipeline.prepareExecution();
+    final List<String> accepted = new ArrayList<>();
+    final List<String> rejected = new ArrayList<>();
+    collectRows(pipeline, "accepted sink", accepted);
+    collectRows(pipeline, "rejected", rejected);
+
+    final var producer = pipeline.addRowProducer("source", 0);
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    try {
+      for (final var name : List.of("Bob", "Alice", "Carol", "Alice")) {
+        assertTrue(producer.putRow(rowMeta, new Object[] {name}, false));
+      }
+      producer.finished();
+      pipeline.startThreads();
+      pipeline.waitUntilFinished();
+    } finally {
+      if (!pipeline.isFinished()) {
+        pipeline.stopAll();
+      }
+    }
+
+    assertEquals(0, pipeline.getErrors());
+    assertInstanceOf(acceptedHandoff, pipeline.findRowSet("filter", 0, "accepted", 0));
+    final Class<? extends IRowSet> bufferedHandoff =
+        lockFree ? LockFreeRowSet.class : BlockingRowSet.class;
+    assertInstanceOf(bufferedHandoff, pipeline.findRowSet("filter", 0, "rejected", 0));
+    assertEquals(List.of("Alice", "Alice"), accepted);
+    assertEquals(List.of("Bob", "Carol"), rejected);
+    assertEquals(4, pipeline.getTransform("filter", 0).getLinesRead());
+    assertEquals(4, pipeline.getTransform("filter", 0).getLinesWritten());
+  }
+
+  private static void collectRows(
+      LocalPipelineEngine pipeline, String transform, List<String> rows) {
+    pipeline
+        .getTransform(transform, 0)
+        .addRowListener(
+            new RowAdapter() {
+              @Override
+              public void rowWrittenEvent(IRowMeta rowMeta, Object[] row) {
+                rows.add((String) row[0]);
+              }
+            });
+  }
+
+  private static Stream<Arguments> targetedHandoffModes() {
+    return Stream.of(
+        Arguments.of(false, false, BlockingRowSet.class),
+        Arguments.of(false, true, LockFreeRowSet.class),
+        Arguments.of(true, false, InlineRowSet.class),
+        // AUTO preserves parallelism on lock-free edges.
+        Arguments.of(true, true, LockFreeRowSet.class));
+  }
+
+  private static Stream<Arguments> singleRouteConfigurations() {
+    return Stream.of(
+        Arguments.of(null, null, true, false),
+        Arguments.of("accepted", null, true, false),
+        Arguments.of(null, "accepted", false, true),
+        Arguments.of("accepted", "accepted", true, true),
+        Arguments.of("accepted", "rejected", true, false),
+        Arguments.of("rejected", "accepted", false, true),
+        Arguments.of("rejected", null, false, false));
   }
 
   private static FilterRows filterTo(String trueTarget, String falseTarget, boolean hopsEnabled)

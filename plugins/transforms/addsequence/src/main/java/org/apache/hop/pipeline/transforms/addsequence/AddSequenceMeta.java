@@ -41,6 +41,7 @@ import org.apache.hop.metadata.api.IOptionalDatabaseConnection;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -142,6 +143,35 @@ public class AddSequenceMeta extends BaseTransformMeta<AddSequence, AddSequenceD
    */
   public boolean isConfigurationFromTransform() {
     return counterUsed && !databaseUsed && !Utils.isEmpty(configurationTransform);
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    if (!isCounterUsed() || isDatabaseUsed() || isConfigurationFromTransform()) {
+      return false;
+    }
+
+    // Copies and other Add Sequence transforms can share the same run-scoped counter. The key
+    // can come from a resolved name or the output field; metadata alone cannot rule out aliasing.
+    // Keep potentially shared counters buffered so chaining cannot change their interleaving.
+    final var owner = getParentTransformMeta();
+    final var pipeline = owner == null ? null : owner.getParentPipelineMeta();
+    return pipeline != null
+        && !owner.isPartitioned()
+        && "1".equals(owner.getCopiesString())
+        && pipeline.getTransforms().stream()
+            .noneMatch(
+                transform ->
+                    transform != owner
+                        && transform.getTransform() instanceof AddSequenceMeta sequence
+                        && sequence.isCounterUsed());
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return isCounterUsed() && !isDatabaseUsed() && !isConfigurationFromTransform()
+        ? InlineChainingCost.LIGHT
+        : InlineChainingCost.HEAVY;
   }
 
   /**

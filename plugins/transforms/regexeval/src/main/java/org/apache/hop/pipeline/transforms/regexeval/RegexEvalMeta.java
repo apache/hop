@@ -38,6 +38,8 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
+import org.apache.hop.pipeline.transform.InlineRegexCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -177,6 +179,29 @@ public class RegexEvalMeta extends BaseTransformMeta<RegexEval, RegexEvalData> {
 
   @HopMetadataProperty(key = "field", groupKey = "fields")
   private List<RegexField> regexFields;
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    if (canonicalEqualityEnabled) {
+      return InlineChainingCost.HEAVY;
+    }
+    final var pattern = usingVariables && variables != null ? variables.resolve(script) : script;
+    final var patternCost = InlineRegexCost.estimate(pattern);
+    final int captureFields = allowingCaptureGroups && regexFields != null ? regexFields.size() : 0;
+    if (patternCost == InlineChainingCost.HEAVY || captureFields > 12) {
+      return InlineChainingCost.HEAVY;
+    }
+    // Extracting and converting several captured fields adds per-row work.
+    if (patternCost == InlineChainingCost.MODERATE || captureFields > 3) {
+      return InlineChainingCost.MODERATE;
+    }
+    return InlineChainingCost.LIGHT;
+  }
 
   public RegexEvalMeta() {
     super();

@@ -27,6 +27,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -74,6 +75,8 @@ public class JsonMetadataParser<T extends IHopMetadata> {
       throws HopException {
     Class<?> objectClass = object.getClass();
     Map<String, Field> keyFieldMap = new HashMap<>();
+    final var alternateKeyFields = new HashMap<String, Field>();
+    final var fieldsLoadedFromAlternateKeys = new HashSet<Field>();
     for (Field field : ReflectionUtil.findAllFields(objectClass)) {
       HopMetadataProperty metadataProperty = field.getAnnotation(HopMetadataProperty.class);
       if (metadataProperty != null) {
@@ -84,11 +87,14 @@ public class JsonMetadataParser<T extends IHopMetadata> {
           key = field.getName();
         }
         keyFieldMap.put(key, field);
+        Class<?> fieldType = field.getType();
+        if (String.class.equals(fieldType) && !metadataProperty.jsonNonIntegerKey().isEmpty()) {
+          alternateKeyFields.put(metadataProperty.jsonNonIntegerKey(), field);
+        }
 
         // We need to go over the boolean fields and consider the defaultBoolean flag.
         // If we don't do this we'll always get the value specified in the constructor.
         //
-        Class<?> fieldType = field.getType();
         if (Boolean.class.equals(fieldType) || boolean.class.equals(fieldType)) {
           ReflectionUtil.setFieldValue(
               object, field.getName(), fieldType, metadataProperty.defaultBoolean());
@@ -114,10 +120,18 @@ public class JsonMetadataParser<T extends IHopMetadata> {
         }
         String key = jsonParser.getCurrentName();
         Field field = keyFieldMap.get(key);
-        if (field != null) {
-          // This is a recognized piece of data. We can load this...
-          //
-          loadProperty(object, jsonParser, key, field);
+        final var alternateField = alternateKeyFields.get(key);
+        if (alternateField != null) {
+          loadProperty(object, jsonParser, key, alternateField);
+          fieldsLoadedFromAlternateKeys.add(alternateField);
+        } else if (field != null) {
+          if (fieldsLoadedFromAlternateKeys.contains(field)) {
+            // A legacy key must not overwrite an alternate value already read.
+            jsonParser.nextToken();
+            jsonParser.skipChildren();
+          } else {
+            loadProperty(object, jsonParser, key, field);
+          }
         } else {
           // A key that does not map to any annotated field: a legacy/renamed property, or one
           // written by a newer version of Hop. Advance to its value and consume an object or array
@@ -347,11 +361,13 @@ public class JsonMetadataParser<T extends IHopMetadata> {
     }
     Class<?> fieldType = objectField.getType();
     boolean isBoolean = Boolean.class.equals(fieldType) || boolean.class.equals(fieldType);
+    final var alternateKey =
+        String.class.equals(fieldType) ? metadataProperty.jsonNonIntegerKey() : "";
 
     try {
       Object fieldValue = ReflectionUtil.getFieldValue(object, objectField.getName(), isBoolean);
       if (fieldValue == null) {
-        jObject.put(key, null);
+        jObject.put(alternateKey.isEmpty() ? key : alternateKey, null);
       } else {
         // Enumeration?
         if (fieldType.isEnum()) {
@@ -363,7 +379,15 @@ public class JsonMetadataParser<T extends IHopMetadata> {
             ITwoWayPasswordEncoder passwordEncoder = metadataProvider.getTwoWayPasswordEncoder();
             fieldStringValue = passwordEncoder.encode(fieldStringValue, true);
           }
-          jObject.put(key, fieldStringValue);
+          if (alternateKey.isEmpty()) {
+            jObject.put(key, fieldStringValue);
+          } else {
+            try {
+              jObject.put(key, Integer.parseInt(fieldStringValue.trim()));
+            } catch (NumberFormatException e) {
+              jObject.put(alternateKey, fieldStringValue);
+            }
+          }
         } else if (int.class.equals(fieldType) || Integer.class.equals(fieldType)) {
           jObject.put(key, fieldValue);
         } else if (long.class.equals(fieldType) || Long.class.equals(fieldType)) {

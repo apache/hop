@@ -67,12 +67,9 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
       // What's the format of the output row?
       data.outputRowMeta = getInputRowMeta().clone();
       meta.getFields(data.outputRowMeta, getTransformName(), null, null, this, metadataProvider);
-      // Create convert meta-data objects that will contain Date & Number formatters
-      data.convertRowMeta = data.outputRowMeta.clone();
-
-      // For String to <type> conversions, we allocate a conversion meta data row as well...
-      //
-      data.convertRowMeta = ValueMetaFactory.createParseRowMeta(data.outputRowMeta);
+      // Keep null checks, conversion masks and formatters off the published metadata.
+      data.conversionTargetRowMeta = data.outputRowMeta.clone();
+      data.convertRowMeta = ValueMetaFactory.createParseRowMeta(data.conversionTargetRowMeta);
 
       if (meta.isSelectFields()) {
         // Consider only selected fields
@@ -160,29 +157,21 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
 
     try {
       updateFields(r);
-
-      putRow(data.outputRowMeta, r); // copy row to output rowset(s)
-
     } catch (Exception e) {
-      boolean sendToErrorRow = false;
-      String errorMessage = null;
-
       if (getTransformMeta().isDoingErrorHandling()) {
-        sendToErrorRow = true;
-        errorMessage = e.toString();
-      } else {
-        logError(BaseMessages.getString(PKG, "IfNull.Log.ErrorInTransform", e.getMessage()));
-        e.printStackTrace();
-        setErrors(1);
-        stopAll();
-        setOutputDone(); // signal end to receiver(s)
-        return false;
+        putError(data.outputRowMeta, r, 1, e.toString(), null, "IFNULL001");
+        return true;
       }
-      if (sendToErrorRow) {
-        // Simply add this row to the error row
-        putError(data.outputRowMeta, r, 1, errorMessage, null, "IFNULL001");
-      }
+      logError(BaseMessages.getString(PKG, "IfNull.Log.ErrorInTransform", e.getMessage()));
+      e.printStackTrace();
+      setErrors(1);
+      stopAll();
+      setOutputDone(); // signal end to receiver(s)
+      return false;
     }
+
+    // Inline downstream failures are transport failures, not local replacement errors.
+    putRow(data.outputRowMeta, r);
     return true;
   }
 
@@ -190,9 +179,9 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
     // Loop through fields
     for (int i = 0; i < data.fieldnr; i++) {
       IValueMeta sourceValueMeta = data.convertRowMeta.getValueMeta(data.fieldnrs[i]);
-      if (data.outputRowMeta.getValueMeta(data.fieldnrs[i]).isNull(r[data.fieldnrs[i]])) {
+      final var fieldMeta = data.conversionTargetRowMeta.getValueMeta(data.fieldnrs[i]);
+      if (fieldMeta.isNull(r[data.fieldnrs[i]])) {
         if (meta.isSelectValuesType()) {
-          IValueMeta fieldMeta = data.outputRowMeta.getValueMeta(data.fieldnrs[i]);
           int pos = data.ListTypes.get(fieldMeta.getTypeDesc());
 
           replaceNull(
@@ -211,7 +200,7 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
               data.defaultMasks[i],
               data.setEmptyString[i]);
         } else { // all
-          if (data.outputRowMeta.getValueMeta(data.fieldnrs[i]).isDate()) {
+          if (fieldMeta.isDate()) {
             replaceNull(
                 r,
                 sourceValueMeta,
@@ -249,7 +238,7 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
     } else {
       // DO CONVERSION OF THE DEFAULT VALUE ...
       // Entered by user
-      IValueMeta targetValueMeta = data.outputRowMeta.getValueMeta(i);
+      IValueMeta targetValueMeta = data.conversionTargetRowMeta.getValueMeta(i);
       if (!Utils.isEmpty(realconversionMask)) {
         sourceValueMeta.setConversionMask(realconversionMask);
       }

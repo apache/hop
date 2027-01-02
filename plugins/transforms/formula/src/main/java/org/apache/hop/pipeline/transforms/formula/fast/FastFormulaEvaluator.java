@@ -60,6 +60,12 @@ final class FastFormulaEvaluator {
   }
 
   abstract static class Node {
+    final int inlineWork;
+
+    Node(final int inlineWork) {
+      this.inlineWork = inlineWork;
+    }
+
     abstract Object eval(Object[] args);
   }
 
@@ -68,6 +74,7 @@ final class FastFormulaEvaluator {
     private final Object value;
 
     private LiteralNode(Object value) {
+      super(0);
       this.value = value;
     }
 
@@ -82,6 +89,7 @@ final class FastFormulaEvaluator {
     private final int index;
 
     FieldNode(int index) {
+      super(1);
       this.index = index;
     }
 
@@ -96,6 +104,7 @@ final class FastFormulaEvaluator {
     private final Node operand;
 
     private UnaryNode(Node operand) {
+      super(1 + operand.inlineWork);
       this.operand = operand;
     }
 
@@ -130,6 +139,7 @@ final class FastFormulaEvaluator {
     private final BinaryOp op;
 
     private BinaryNode(Node left, Node right, BinaryOp op) {
+      super((op == BinaryOp.CONCAT ? 3 : 1) + left.inlineWork + right.inlineWork);
       this.left = left;
       this.right = right;
       this.op = op;
@@ -185,8 +195,18 @@ final class FastFormulaEvaluator {
     private final List<Node> arguments;
 
     private FunctionNode(String name, List<Node> arguments) {
+      super(functionWork(name, arguments));
       this.name = name;
       this.arguments = arguments;
+    }
+
+    private static int functionWork(final String name, final List<Node> arguments) {
+      // Account for per-argument handling as well as dispatch and string processing.
+      int work = ("TRIM".equals(name) ? 4 : 2) + arguments.size();
+      for (final var argument : arguments) {
+        work += argument.inlineWork;
+      }
+      return work;
     }
 
     @Override

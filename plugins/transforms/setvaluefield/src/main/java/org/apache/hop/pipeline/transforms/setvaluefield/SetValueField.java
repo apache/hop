@@ -113,30 +113,10 @@ public class SetValueField extends BaseTransform<SetValueFieldMeta, SetValueFiel
         }
       }
     }
-    try {
-      for (int i = 0; i < data.indexOfField.length; i++) {
-        r[data.indexOfField[i]] = r[data.indexOfReplaceByValue[i]];
-      }
-      putRow(data.outputRowMeta, r); // copy row to output rowset(s)
-    } catch (HopException e) {
-      boolean sendToErrorRow = false;
-      String errorMessage = null;
-
-      if (getTransformMeta().isDoingErrorHandling()) {
-        sendToErrorRow = true;
-        errorMessage = e.toString();
-      } else {
-        logError(BaseMessages.getString(PKG, "SetValueField.Log.ErrorInTransform", e.getMessage()));
-        setErrors(1);
-        stopAll();
-        setOutputDone(); // signal end to receiver(s)
-        return false;
-      }
-      if (sendToErrorRow) {
-        // Simply add this row to the error row
-        putError(data.outputRowMeta, r, 1, errorMessage, null, "SetValueField001");
-      }
+    for (int i = 0; i < data.indexOfField.length; i++) {
+      r[data.indexOfField[i]] = r[data.indexOfReplaceByValue[i]];
     }
+    putRow(data.outputRowMeta, r);
     return true;
   }
 

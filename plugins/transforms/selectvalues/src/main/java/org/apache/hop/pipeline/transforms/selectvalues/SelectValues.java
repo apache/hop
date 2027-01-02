@@ -444,9 +444,9 @@ public class SelectValues extends BaseTransform<SelectValuesMeta, SelectValuesDa
       meta.getMetadataFields(data.metadataRowMeta, getTransformName(), this);
     }
 
+    Object[] outputData = rowData;
+    final String outputLog;
     try {
-      Object[] outputData = rowData;
-
       if (data.select) {
         outputData = selectValues(getInputRowMeta(), outputData);
       }
@@ -462,15 +462,11 @@ public class SelectValues extends BaseTransform<SelectValuesMeta, SelectValuesDa
         return false;
       }
 
-      // Send the row on its way
-      //
-      putRow(data.metadataRowMeta, outputData);
-      if (isRowLevel()) {
-        logRowlevel(
-            BaseMessages.getString(PKG, "SelectValues.Log.WroteRowToNextTransform")
-                + data.metadataRowMeta.getString(outputData));
-      }
-
+      outputLog =
+          isRowLevel()
+              ? BaseMessages.getString(PKG, "SelectValues.Log.WroteRowToNextTransform")
+                  + data.metadataRowMeta.getString(outputData)
+              : null;
     } catch (HopException e) {
       if (getTransformMeta().isDoingErrorHandling()) {
         String field;
@@ -484,13 +480,22 @@ public class SelectValues extends BaseTransform<SelectValuesMeta, SelectValuesDa
       } else {
         throw e;
       }
+      logFeedback();
+      return true;
     }
 
+    putRow(data.metadataRowMeta, outputData);
+    if (outputLog != null) {
+      logRowlevel(outputLog);
+    }
+    logFeedback();
+    return true;
+  }
+
+  private void logFeedback() {
     if (checkFeedback(getLinesRead()) && isBasic()) {
       logBasic(BaseMessages.getString(PKG, "SelectValues.Log.LineNumber") + getLinesRead());
     }
-
-    return true;
   }
 
   @Override

@@ -106,6 +106,9 @@ public class TransformMeta
   @HopMetadataProperty(key = "distribute")
   private boolean distributes;
 
+  private static final String INLINE_CHAINING_GROUP = "hop-inline-chaining";
+  private static final String ALLOW_CHAINING_WITH_UPSTREAM = "allow_chaining_with_upstream";
+
   private boolean isDeprecated;
 
   private String suggestion = "";
@@ -631,6 +634,48 @@ public class TransformMeta
     if (this.distributes != distributes) {
       this.distributes = distributes;
       setWrapperChanged();
+    }
+  }
+
+  /** Returns the policy for chaining an eligible incoming hop into this transform. */
+  public InlineChainingPolicy getInlineChainingPolicy() {
+    final var value = getAttribute(INLINE_CHAINING_GROUP, ALLOW_CHAINING_WITH_UPSTREAM);
+    if ("Y".equalsIgnoreCase(value)) {
+      return InlineChainingPolicy.ALWAYS;
+    }
+    if ("N".equalsIgnoreCase(value)) {
+      return InlineChainingPolicy.NEVER;
+    }
+    return InlineChainingPolicy.AUTO;
+  }
+
+  public void setInlineChainingPolicy(final InlineChainingPolicy policy) {
+    if (policy == getInlineChainingPolicy()) {
+      return;
+    }
+    switch (policy) {
+      case AUTO -> {
+        final var settings = getAttributes(INLINE_CHAINING_GROUP);
+        settings.remove(ALLOW_CHAINING_WITH_UPSTREAM);
+        if (settings.isEmpty()) {
+          getAttributesMap().remove(INLINE_CHAINING_GROUP);
+        }
+      }
+      case ALWAYS -> setAttribute(INLINE_CHAINING_GROUP, ALLOW_CHAINING_WITH_UPSTREAM, "Y");
+      case NEVER -> setAttribute(INLINE_CHAINING_GROUP, ALLOW_CHAINING_WITH_UPSTREAM, "N");
+    }
+    setWrapperChanged();
+  }
+
+  /** Whether incoming chaining is not explicitly disabled. */
+  public boolean isAllowChainingWithUpstream() {
+    return getInlineChainingPolicy() != InlineChainingPolicy.NEVER;
+  }
+
+  /** Enables default chaining behavior or explicitly disables incoming chaining. */
+  public void setAllowChainingWithUpstream(final boolean allow) {
+    if (allow != isAllowChainingWithUpstream()) {
+      setInlineChainingPolicy(allow ? InlineChainingPolicy.AUTO : InlineChainingPolicy.NEVER);
     }
   }
 

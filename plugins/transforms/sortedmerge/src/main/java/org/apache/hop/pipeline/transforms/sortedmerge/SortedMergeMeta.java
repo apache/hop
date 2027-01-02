@@ -34,6 +34,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelineMeta.PipelineType;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -47,7 +48,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/sortedmerge.html")
 @Getter
 @Setter
-public class SortedMergeMeta extends BaseTransformMeta<SortedMerge, SortedMergeData> {
+public class SortedMergeMeta extends BaseTransformMeta<SortedMerge, SortedMergeData>
+    implements BufferDeadlockCapabilities {
   private static final Class<?> PKG = SortedMergeMeta.class;
   public static final String CONST_FIELD = "field";
 
@@ -60,6 +62,11 @@ public class SortedMergeMeta extends BaseTransformMeta<SortedMerge, SortedMergeD
 
   public SortedMergeMeta() {
     mergeFields = new ArrayList<>();
+  }
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.COORDINATED;
   }
 
   @Override

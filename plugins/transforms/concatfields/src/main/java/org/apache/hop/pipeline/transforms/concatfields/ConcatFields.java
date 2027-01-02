@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
@@ -34,6 +35,8 @@ import org.apache.hop.pipeline.transforms.concatfields.helper.ConcatFieldHelper;
 public class ConcatFields extends BaseTransform<ConcatFieldsMeta, ConcatFieldsData> {
 
   private static final Class<?> PKG = ConcatFields.class;
+
+  private IRowMeta logRowMeta;
 
   public ConcatFields(
       TransformMeta transformMeta,
@@ -115,15 +118,23 @@ public class ConcatFields extends BaseTransform<ConcatFieldsMeta, ConcatFieldsDa
       }
     }
 
-    Object[] outputRowData = ConcatFieldHelper.concat(row, data, meta, getInputRowMeta());
+    final var outputRowData = ConcatFieldHelper.concat(row, data, meta, getInputRowMeta());
+    // Render before handoff: the inline consumer may change the output row immediately.
+    String rowLog = null;
+    if (isRowLevel()) {
+      if (logRowMeta == null) {
+        logRowMeta = data.outputRowMeta.clone();
+      }
+      rowLog = logRowMeta.getString(outputRowData);
+    }
     putRow(data.outputRowMeta, outputRowData);
 
-    if (isRowLevel()) {
+    if (rowLog != null) {
       logRowlevel(
           BaseMessages.getString(PKG, "ConcatFields.Log.WriteRow")
               + getLinesWritten()
               + " : "
-              + data.outputRowMeta.getString(row));
+              + rowLog);
     }
     if (checkFeedback(getLinesRead()) && isBasic()) {
       logBasic(BaseMessages.getString(PKG, "ConcatFields.Log.LineNumber") + getLinesRead());

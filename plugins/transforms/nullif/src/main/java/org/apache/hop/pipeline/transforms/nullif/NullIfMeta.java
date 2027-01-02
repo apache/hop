@@ -29,7 +29,10 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -40,7 +43,24 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     categoryDescription = "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Transform",
     keywords = "i18n::NullIfMeta.keyword",
     documentationUrl = "/pipeline/transforms/nullif.html")
-public class NullIfMeta extends BaseTransformMeta<NullIf, NullIfData> {
+public class NullIfMeta extends BaseTransformMeta<NullIf, NullIfData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.PER_INPUT;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+    StaticRow input = StaticRow.singleInput(inputs);
+    return input == null ? null : input.withoutConstants();
+  }
 
   private static final Class<?> PKG = NullIfMeta.class;
 
@@ -62,6 +82,16 @@ public class NullIfMeta extends BaseTransformMeta<NullIf, NullIfData> {
 
   public void setFields(List<NullIfField> fields) {
     this.fields = fields;
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
   }
 
   @Override

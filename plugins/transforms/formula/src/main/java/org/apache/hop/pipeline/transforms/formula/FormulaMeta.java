@@ -21,18 +21,23 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.api.IDeclaresTransformLogic;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.formula.config.FormulaConfig;
+import org.apache.hop.pipeline.transforms.formula.fast.FastFormulaCompiler;
 
 @Transform(
     id = "Formula",
@@ -46,6 +51,51 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 @Setter
 public class FormulaMeta extends BaseTransformMeta<Formula, FormulaData>
     implements IDeclaresTransformLogic {
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  private static final int LIGHT_INLINE_WORK_LIMIT = 4;
+  private static final int MODERATE_INLINE_WORK_LIMIT = 10;
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    if (formulas == null) {
+      return InlineChainingCost.HEAVY;
+    }
+    if (formulas.isEmpty()) {
+      return InlineChainingCost.LIGHT;
+    }
+    if (!FormulaConfig.isFastPathEnabled()
+        || (variables != null
+            && !Const.toBoolean(
+                variables.getVariable(FastFormulaCompiler.FAST_PATH_VARIABLE, "Y")))) {
+      return InlineChainingCost.HEAVY;
+    }
+    int work = 0;
+    for (final var formula : formulas) {
+      if (formula == null || formula.getFormula() == null) {
+        return InlineChainingCost.HEAVY;
+      }
+      final var expression =
+          variables == null ? formula.getFormula() : variables.resolve(formula.getFormula());
+      if (Utils.isEmpty(expression) || StringUtil.containsVariableToken(expression)) {
+        return InlineChainingCost.HEAVY;
+      }
+      final int expressionWork = FastFormulaCompiler.estimateInlineWork(expression);
+      if (expressionWork < 0) {
+        return InlineChainingCost.HEAVY;
+      }
+      // Each result also incurs per-row conversion and storage overhead.
+      work += 1 + expressionWork;
+      if (work > MODERATE_INLINE_WORK_LIMIT) {
+        return InlineChainingCost.HEAVY;
+      }
+    }
+    return work <= LIGHT_INLINE_WORK_LIMIT ? InlineChainingCost.LIGHT : InlineChainingCost.MODERATE;
+  }
 
   /** The formula calculations to be performed */
   @HopMetadataProperty(

@@ -17,7 +17,9 @@
 package org.apache.hop.pipeline.transforms.calculator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Random;
@@ -25,10 +27,61 @@ import java.util.UUID;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.lineage.api.IDeclaresTransformLogic.FieldLogic;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.Test;
 
 class CalculatorMetaTest {
+
+  @Test
+  void inlineChainingCostScalesWithCalculationCount() {
+    final var meta = new CalculatorMeta();
+    final var variables = new Variables();
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(variables));
+    for (int i = 1; i <= 9; i++) {
+      meta.getFunctions().add(function("sum" + i, CalculationType.ADD, "a", "b", null));
+      if (i == 3) {
+        assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(variables));
+      } else if (i == 4 || i == 8) {
+        assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(variables));
+      } else if (i == 9) {
+        assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+      }
+    }
+  }
+
+  @Test
+  void inlineChainingCostWeighsCostlierCalculations() {
+    final var meta = new CalculatorMeta();
+    final var variables = new Variables();
+    meta.getFunctions().add(function("encoded", CalculationType.BASE64_ENCODE, "blob", null, null));
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(variables));
+
+    meta.getFunctions()
+        .add(function("distance", CalculationType.LEVENSHTEIN_DISTANCE, "a", "b", null));
+    assertTrue(meta.supportsInlineChaining());
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+  }
+
+  @Test
+  void inlineChainingCostIsHeavyForUnknownCalculations() {
+    final var meta = new CalculatorMeta();
+    final var variables = new Variables();
+    meta.getFunctions().add(function("unknown", null, "a", null, null));
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+  }
+
+  @Test
+  void fileCalculationsKeepTheBufferedPath() {
+    CalculatorMeta meta = new CalculatorMeta();
+    meta.getFunctions().add(function("tax", CalculationType.MULTIPLY, "total", "rate", null));
+    assertTrue(meta.supportsInlineChaining());
+
+    meta.getFunctions()
+        .add(function("file", CalculationType.GET_FILE_ENCODING, "path", null, null));
+    assertFalse(meta.supportsInlineChaining());
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(new Variables()));
+  }
 
   @Test
   void testXmlRoundTrip() throws Exception {

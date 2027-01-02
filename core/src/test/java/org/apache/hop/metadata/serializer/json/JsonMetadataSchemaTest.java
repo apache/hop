@@ -40,7 +40,9 @@ import java.util.Set;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataBase;
+import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadata;
 import org.apache.hop.metadata.serializer.json.occupation.Occupation;
 import org.apache.hop.metadata.serializer.json.person.Address;
@@ -62,6 +64,23 @@ class JsonMetadataSchemaTest {
               : Map.of();
 
   @TempDir Path folder;
+
+  @HopMetadata(key = "ribbon-settings", name = "Ribbon settings")
+  public static class RibbonSettings extends HopMetadataBase implements IHopMetadata {
+    @HopMetadataProperty(key = "width", jsonNonIntegerKey = "width_expression")
+    private String width;
+  }
+
+  @Test
+  void schemaAcceptsLegacyNumbersAndExposesTheAlternateExpressionKey() throws HopException {
+    final var schema = JsonMetadataSchema.of(RibbonSettings.class);
+    assertTrue(fieldNames(schema.get("properties")).contains("width_expression"));
+    assertEquals(List.of(), messages(schema, "{\"width\": 42}"));
+    assertEquals(List.of(), messages(schema, "{\"width\": \"42\"}"));
+    assertEquals(List.of(), messages(schema, "{\"width_expression\": \"${RIBBON_WIDTH}\"}"));
+    assertFalse(messages(schema, "{\"width\": {}}").isEmpty());
+    assertFalse(messages(schema, "{\"width_expression\": []}").isEmpty());
+  }
 
   @Test
   void carriesTheTypeAndEveryPropertyKeyDescriptionAndPasswordFlag() throws HopException {

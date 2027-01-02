@@ -25,6 +25,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -42,11 +43,38 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
 
   public static final String WIDGET_ID_WAIT_TIME = "waitTime";
   public static final String WIDGET_ID_LOCK_FREE_ROWSETS = "lockFreeRowSets";
+  public static final String WIDGET_ID_MITIGATE_BUFFER_DEADLOCKS = "mitigateBufferDeadlocks";
+  public static final String WIDGET_ID_BUFFER_DEADLOCK_SPILL_DIRECTORY =
+      "bufferDeadlockSpillDirectory";
+  public static final String WIDGET_ID_BUFFER_DEADLOCK_EAGER_SPILL = "bufferDeadlockEagerSpill";
+  public static final String WIDGET_ID_BUFFER_DEADLOCK_BATCH_ROWS = "bufferDeadlockBatchRows";
+  public static final String WIDGET_ID_BUFFER_DEADLOCK_MAX_ROWS = "bufferDeadlockMaxRows";
+  public static final String WIDGET_ID_BUFFER_DEADLOCK_CREDIT_ROWS = "bufferDeadlockCreditRows";
+  public static final String WIDGET_ID_BUFFER_DEADLOCK_LOW_WATER_PERCENT =
+      "bufferDeadlockLowWaterPercent";
+
+  static final int DEFAULT_BUFFER_DEADLOCK_BATCH_ROWS = 4096;
+  static final int DEFAULT_BUFFER_DEADLOCK_MAX_ROWS = 0;
+  static final int DEFAULT_BUFFER_DEADLOCK_CREDIT_ROWS = 0;
+  static final int DEFAULT_BUFFER_DEADLOCK_LOW_WATER_PERCENT = 50;
+
+  private static final String GENERAL_GROUP =
+      "i18n:org.apache.hop.ui.core.gui:GuiCompositeWidgets.Group.General";
+  private static final String GENERAL_GROUP_ORDER = "0";
+  private static final String BUFFER_LABEL =
+      "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.BufferDeadlock";
+  private static final String BUFFER_GROUP = BUFFER_LABEL + "Group.Label";
+  private static final String BUFFER_GROUP_ORDER = "20";
+  public static final String WIDGET_ID_ENABLE_INLINE_CHAINING = "enableInlineChaining";
+  public static final String WIDGET_ID_INLINE_HANDOFF_BATCH_SIZE = "inlineHandoffBatchSize";
 
   @GuiWidgetElement(
       id = "rowSetSize",
       order = "010",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.TEXT,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.RowSetSize.Label")
@@ -57,6 +85,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "safeModeEnabled",
       order = "020",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.SafeModeEnabled.Label")
@@ -67,6 +98,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "gatheringMetrics",
       order = "030",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.GatheringMetrics.Label")
@@ -77,6 +111,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "sortTransformsTopologically",
       order = "040",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.SortTransformsTopologically.Label")
@@ -88,6 +125,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "feedbackShown",
       order = "050",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.FeedbackShown.Label")
@@ -99,6 +139,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "feedbackSize",
       order = "060",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.TEXT,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.FeedbackSize.Label")
@@ -110,6 +153,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = WIDGET_ID_WAIT_TIME,
       order = "070",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.TEXT,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.WaitTime.Label")
@@ -121,6 +167,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "sampleTypeInGui",
       order = "080",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.COMBO,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.SampleTypeInGui.Label",
@@ -133,6 +182,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "sampleSize",
       order = "090",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.TEXT,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.SampleSize.Label")
@@ -143,6 +195,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "transactional",
       order = "100",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.Transactional.Label",
@@ -159,6 +214,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = "detectBufferDeadlocks",
       order = "110",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.DetectBufferDeadlocks.Label",
@@ -173,9 +231,12 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
    * logging already surfaces when this engages.
    */
   @GuiWidgetElement(
-      id = "mitigateBufferDeadlocks",
+      id = WIDGET_ID_MITIGATE_BUFFER_DEADLOCKS,
       order = "120",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.MitigateBufferDeadlocks.Label",
@@ -186,16 +247,93 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
 
   /** Directory for spilled rowset temp files; empty uses the system temporary directory. */
   @GuiWidgetElement(
-      id = "bufferDeadlockSpillDirectory",
+      id = WIDGET_ID_BUFFER_DEADLOCK_SPILL_DIRECTORY,
       order = "130",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
-      type = GuiElementType.TEXT,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
+      type = GuiElementType.FOLDER,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.BufferDeadlockSpillDirectory.Label",
       toolTip =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.BufferDeadlockSpillDirectory.ToolTip")
   @HopMetadataProperty(key = "buffer_deadlock_spill_directory")
   protected String bufferDeadlockSpillDirectory;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_BUFFER_DEADLOCK_EAGER_SPILL,
+      order = "131",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
+      type = GuiElementType.CHECKBOX,
+      label = BUFFER_LABEL + "Eager.Label",
+      toolTip = BUFFER_LABEL + "Eager.ToolTip")
+  @HopMetadataProperty(key = "buffer_deadlock_eager_spill")
+  private boolean bufferDeadlockEagerSpill;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_BUFFER_DEADLOCK_BATCH_ROWS,
+      order = "132",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Batch.Label",
+      toolTip = BUFFER_LABEL + "Batch.ToolTip")
+  @HopMetadataProperty(
+      key = "buffer_deadlock_batch_rows",
+      jsonNonIntegerKey = "buffer_deadlock_batch_rows_expression")
+  private String bufferDeadlockBatchRows = Integer.toString(DEFAULT_BUFFER_DEADLOCK_BATCH_ROWS);
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_BUFFER_DEADLOCK_MAX_ROWS,
+      order = "133",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Max.Label",
+      toolTip = BUFFER_LABEL + "Max.ToolTip")
+  @HopMetadataProperty(
+      key = "buffer_deadlock_max_rows",
+      jsonNonIntegerKey = "buffer_deadlock_max_rows_expression")
+  private String bufferDeadlockMaxRows = Integer.toString(DEFAULT_BUFFER_DEADLOCK_MAX_ROWS);
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_BUFFER_DEADLOCK_CREDIT_ROWS,
+      order = "134",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Credit.Label",
+      toolTip = BUFFER_LABEL + "Credit.ToolTip")
+  @HopMetadataProperty(
+      key = "buffer_deadlock_credit_rows",
+      jsonNonIntegerKey = "buffer_deadlock_credit_rows_expression")
+  private String bufferDeadlockCreditRows = Integer.toString(DEFAULT_BUFFER_DEADLOCK_CREDIT_ROWS);
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_BUFFER_DEADLOCK_LOW_WATER_PERCENT,
+      order = "135",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = BUFFER_GROUP,
+      groupOrder = BUFFER_GROUP_ORDER,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Low.Label",
+      toolTip = BUFFER_LABEL + "Low.ToolTip")
+  @HopMetadataProperty(
+      key = "buffer_deadlock_low_water_percent",
+      jsonNonIntegerKey = "buffer_deadlock_low_water_percent_expression")
+  private String bufferDeadlockLowWaterPercent =
+      Integer.toString(DEFAULT_BUFFER_DEADLOCK_LOW_WATER_PERCENT);
 
   /**
    * Experimental: lock-free row sets between transforms. The wait time for buffer checks is not
@@ -205,6 +343,9 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       id = WIDGET_ID_LOCK_FREE_ROWSETS,
       order = "140",
       parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
       type = GuiElementType.CHECKBOX,
       label =
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.LockFreeRowSets.Label",
@@ -212,6 +353,36 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
           "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.LockFreeRowSets.ToolTip")
   @HopMetadataProperty(key = "lock_free_rowsets")
   protected boolean lockFreeRowSets;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_ENABLE_INLINE_CHAINING,
+      order = "150",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
+      type = GuiElementType.CHECKBOX,
+      label =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.EnableInlineChaining.Label",
+      toolTip =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.EnableInlineChaining.ToolTip")
+  @HopMetadataProperty(key = "enable_inline_chaining")
+  private boolean enableInlineChaining;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_INLINE_HANDOFF_BATCH_SIZE,
+      order = "151",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
+      type = GuiElementType.TEXT,
+      label =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.InlineHandoffBatchSize.Label",
+      toolTip =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.InlineHandoffBatchSize.ToolTip")
+  @HopMetadataProperty(key = "inline_handoff_batch_size")
+  private int inlineHandoffBatchSize = 256;
 
   @SuppressWarnings("java:S115")
   public enum SampleType {
@@ -254,10 +425,16 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.detectBufferDeadlocks = config.detectBufferDeadlocks;
     this.mitigateBufferDeadlocks = config.mitigateBufferDeadlocks;
     this.bufferDeadlockSpillDirectory = config.bufferDeadlockSpillDirectory;
+    this.bufferDeadlockEagerSpill = config.bufferDeadlockEagerSpill;
+    this.bufferDeadlockBatchRows = config.bufferDeadlockBatchRows;
+    this.bufferDeadlockMaxRows = config.bufferDeadlockMaxRows;
+    this.bufferDeadlockCreditRows = config.bufferDeadlockCreditRows;
+    this.bufferDeadlockLowWaterPercent = config.bufferDeadlockLowWaterPercent;
     this.lockFreeRowSets = config.lockFreeRowSets;
+    this.enableInlineChaining = config.enableInlineChaining;
+    this.inlineHandoffBatchSize = config.inlineHandoffBatchSize;
   }
 
-  /** The wait time does nothing with lock-free row sets: the editor disables it then. */
   @Override
   public String getGuiWidgetsListenerClassName() {
     return "org.apache.hop.ui.pipeline.config.LocalPipelineRunConfigurationWidgetsListener";

@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import java.util.List;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,12 @@ class SelectValuesMetaTest {
   @BeforeEach
   void before() {
     selectValuesMeta = new SelectValuesMeta();
+  }
+
+  @Test
+  void declaresReadAnyBufferInputMode() {
+    final BufferDeadlockCapabilities capabilities = selectValuesMeta;
+    assertEquals(InputMode.READ_ANY, capabilities.bufferInputMode());
   }
 
   @Test

@@ -35,6 +35,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.OutputBound;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,22 @@ class GroupByMetaTest {
   @BeforeAll
   static void setUpClass() throws Exception {
     HopEnvironment.init();
+  }
+
+  @Test
+  void onlyGlobalAggregatesWithoutPassAllRowsAreBounded() {
+    GroupByMeta meta = new GroupByMeta();
+    meta.setDefault();
+    meta.setAlwaysGivingBackOneRow(true);
+    assertEquals(OutputBound.ONE, meta.bufferOutputBound());
+
+    meta.setPassAllRows(true);
+    assertEquals(OutputBound.UNKNOWN, meta.bufferOutputBound());
+    meta.setPassAllRows(false);
+    GroupingField groupingField = new GroupingField();
+    groupingField.setName("category");
+    meta.getGroupingFields().add(groupingField);
+    assertEquals(OutputBound.UNKNOWN, meta.bufferOutputBound());
   }
 
   @Test

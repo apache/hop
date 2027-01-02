@@ -29,8 +29,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.logging.LoggingObject;
+import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.Variables;
@@ -39,6 +41,7 @@ import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
+import org.apache.hop.pipeline.source.SplitSourceReader;
 import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -61,6 +64,9 @@ class TableInputPartitionedPipelineIT {
   @BeforeAll
   static void initHop() throws Exception {
     HopClientEnvironment.init();
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            TableInputMeta.class.getName(), TransformPluginType.class, Transform.class);
     org.apache.hop.core.database.DatabasePluginType.getInstance()
         .registerClassPathPlugin(H2DatabaseMeta.class);
 
@@ -164,6 +170,45 @@ class TableInputPartitionedPipelineIT {
     }
 
     return ids;
+  }
+
+  @Test
+  void standaloneReadersConsumeOnlyTheirAssignedJdbcSplit() throws Exception {
+    final var variables = new Variables();
+    final var provider = new MemoryMetadataProvider();
+    provider.getSerializer(DatabaseMeta.class).save(connectionMeta());
+    final var pipeline = new PipelineMeta();
+    pipeline.setMetadataProvider(provider);
+    final var settings = new TableInputMeta();
+    settings.setConnection(CONNECTION_NAME);
+    settings.setSql("SELECT id, val FROM T");
+    settings.setJdbcPartitionColumn("id");
+    settings.setJdbcLowerBound("0");
+    settings.setJdbcUpperBound(Integer.toString(ROWS));
+    settings.setJdbcNumPartitions("4");
+    final var owner = new TransformMeta("TableInput", "source", settings);
+    pipeline.addTransform(owner);
+    final var splits = settings.planSourceSplits(pipeline, owner, variables, 1);
+    assertEquals(4, splits.size());
+    final var ids = new HashSet<Long>();
+    for (final var split : splits) {
+      int count = 0;
+      try (var reader =
+          SplitSourceReader.open(
+              owner.getName(),
+              owner.getTransformPluginId(),
+              owner.getXml(),
+              split,
+              variables,
+              provider)) {
+        while (reader.advance()) {
+          assertTrue(ids.add(((Number) reader.current()[0]).longValue()), "duplicate JDBC row");
+          count++;
+        }
+      }
+      assertEquals(ROWS / 4, count);
+    }
+    assertEquals(ROWS, ids.size());
   }
 
   @Test

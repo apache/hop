@@ -17,19 +17,34 @@
 
 package org.apache.hop.pipeline.transforms.setvalueconstant;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.lang.reflect.Method;
-import java.util.Collections;
+import java.nio.charset.StandardCharsets;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.ILoggingObject;
+import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
@@ -73,44 +88,88 @@ class SetValueConstantTest {
   }
 
   @Test
-  void testUpdateField() throws Exception {
-    SetValueConstant transform =
-        new SetValueConstant(
-            smh.transformMeta,
-            smh.iTransformMeta,
-            smh.iTransformData,
-            0,
-            smh.pipelineMeta,
-            smh.pipeline);
-
-    IValueMeta valueMeta = new ValueMetaString("Field1");
+  void replacesBinaryStringWithNormalStorage() throws Exception {
+    final var valueMeta = new ValueMetaString("Field1");
     valueMeta.setStorageType(IValueMeta.STORAGE_TYPE_BINARY_STRING);
 
-    RowMeta rowMeta = new RowMeta();
+    final var rowMeta = new RowMeta();
     rowMeta.addValueMeta(valueMeta);
+    final var meta = new SetValueConstantMeta();
+    meta.getFields().add(field("Field1", "foo"));
+    final var transform =
+        transform(meta, rowMeta, new Object[] {"old".getBytes(StandardCharsets.UTF_8)});
+    final IRowSet output = new QueueRowSet();
+    transform.addRowSetToOutputRowSets(output);
 
-    SetValueConstantMeta.Field field = new SetValueConstantMeta.Field();
-    field.setFieldName("Field Name");
-    field.setEmptyString(true);
-    field.setReplaceMask("Replace Mask");
-    field.setReplaceValue("Replace Value");
+    assertTrue(meta.supportsInlineChaining());
+    assertTrue(transform.processRow());
+    assertEquals("foo", output.getRow()[0]);
+    assertEquals(
+        IValueMeta.STORAGE_TYPE_NORMAL, output.getRowMeta().getValueMeta(0).getStorageType());
+    assertEquals(IValueMeta.STORAGE_TYPE_BINARY_STRING, valueMeta.getStorageType());
+  }
 
-    doReturn(Collections.singletonList(field)).when(smh.iTransformMeta).getFields();
-    doReturn(rowMeta).when(smh.iTransformData).getConvertRowMeta();
-    doReturn(rowMeta).when(smh.iTransformData).getOutputRowMeta();
-    doReturn(1).when(smh.iTransformData).getFieldnr();
-    doReturn(new int[] {0}).when(smh.iTransformData).getFieldnrs();
-    doReturn(new String[] {"foo"}).when(smh.iTransformData).getRealReplaceByValues();
+  @Test
+  void conversionFailureRoutesTheUnchangedInputRow() throws Exception {
+    when(smh.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    final var rowMeta = new RowMeta();
+    final var valueMeta = new ValueMetaString("first");
+    valueMeta.setStorageType(IValueMeta.STORAGE_TYPE_BINARY_STRING);
+    rowMeta.addValueMeta(valueMeta);
+    rowMeta.addValueMeta(new ValueMetaInteger("second"));
+    final var meta = new SetValueConstantMeta();
+    meta.getFields().add(field("first", "new"));
+    meta.getFields().add(field("second", "not an integer"));
+    final Object[] input = {"old".getBytes(StandardCharsets.UTF_8), 42L};
+    final var transform = transform(meta, rowMeta, input);
+    doNothing().when(transform).putError(any(), any(), anyLong(), any(), any(), any());
 
-    transform.init();
+    assertTrue(transform.processRow());
+    verify(transform)
+        .putError(same(rowMeta), same(input), eq(1L), anyString(), isNull(), eq("SVC001"));
+    verify(transform, never()).putRow(any(IRowMeta.class), any(Object[].class));
+    assertArrayEquals(new Object[] {"old".getBytes(StandardCharsets.UTF_8), 42L}, input);
+    assertEquals(IValueMeta.STORAGE_TYPE_BINARY_STRING, valueMeta.getStorageType());
+  }
 
-    Method m = SetValueConstant.class.getDeclaredMethod("updateField", Object[].class);
-    m.setAccessible(true);
+  @Test
+  void downstreamFailureIsNotDivertedAsAConversionError() throws Exception {
+    when(smh.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("f"));
+    final var meta = new SetValueConstantMeta();
+    meta.getFields().add(field("f", "new"));
+    final var transform = transform(meta, rowMeta, new Object[] {"old"});
+    final var downstream = new HopTransformException("downstream failed");
+    doThrow(downstream).when(transform).putRow(any(IRowMeta.class), any(Object[].class));
 
-    Object[] row = {null};
-    m.invoke(transform, new Object[] {row});
+    assertSame(downstream, assertThrows(HopTransformException.class, transform::processRow));
+    verify(transform, never()).putError(any(), any(), anyLong(), any(), any(), any());
+  }
 
-    assertEquals("foo", valueMeta.getString(row[0]));
+  private SetValueConstant transform(SetValueConstantMeta meta, IRowMeta rowMeta, Object[] input)
+      throws HopException {
+    when(smh.pipeline.isRunning()).thenReturn(true);
+    final var transform =
+        spy(
+            new SetValueConstant(
+                smh.transformMeta,
+                meta,
+                new SetValueConstantData(),
+                0,
+                smh.pipelineMeta,
+                smh.pipeline));
+    assertTrue(transform.init());
+    transform.setInputRowMeta(rowMeta);
+    doReturn(input).when(transform).getRow();
+    return transform;
+  }
+
+  private static SetValueConstantMeta.Field field(String name, String value) {
+    final var field = new SetValueConstantMeta.Field();
+    field.setFieldName(name);
+    field.setReplaceValue(value);
+    return field;
   }
 
   @Test

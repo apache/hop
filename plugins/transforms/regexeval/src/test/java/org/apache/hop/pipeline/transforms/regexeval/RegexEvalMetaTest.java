@@ -30,7 +30,9 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaPluginType;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +41,35 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.ArgumentCaptor;
 
 class RegexEvalMetaTest {
+  @Test
+  void inlineChainingCostUsesResolvedScriptOnlyWhenEnabled() {
+    final var meta = new RegexEvalMeta();
+    final var variables = new Variables();
+    meta.setScript("${EVAL_PATTERN}");
+    variables.setVariable("EVAL_PATTERN", "((a+)+)+$");
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(variables));
+
+    meta.setUsingVariables(true);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+    variables.setVariable("EVAL_PATTERN", "^(foo|bar|baz).*");
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(variables));
+  }
+
+  @Test
+  void inlineChainingCostAccountsForCaptureOutputAndCanonicalEquality() {
+    final var meta = new RegexEvalMeta();
+    meta.setScript("^(a)(b)(c)(d)$");
+    for (int i = 0; i < 4; i++) {
+      meta.getRegexFields().add(new RegexEvalMeta.RegexField());
+    }
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(null));
+
+    meta.setAllowingCaptureGroups(true);
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(null));
+    meta.setCanonicalEqualityEnabled(true);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(null));
+  }
+
   IRowMeta mockInputRowMeta;
   IVariables mockVariableSpace;
 

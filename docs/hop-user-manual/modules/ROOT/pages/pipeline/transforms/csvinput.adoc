@@ -36,7 +36,7 @@ This transform has fewer overall options than the general Text File Input transf
 
 * NIO -- Native system calls for reading the file means faster performance, but it is limited to only local files currently.
 No VFS support.
-* Parallel running -- If you configure this transform to run in multiple copies or in clustered mode, and you enable parallel running, each copy will read a separate block of a single file allowing you to distribute the file reading to several threads or even several slave nodes in a clustered pipeline.
+* Parallel running -- With *Running in parallel?* enabled, an eligible CSV source can be read in independent byte ranges. Parallel readers do not guarantee output row order.
 * Lazy conversion -- If you will be reading many fields from the file and many of those fields will not be manipulate, but merely passed through the pipeline to land in some other text file or a database, lazy conversion can prevent Hop from performing unnecessary work on those fields such as converting them into objects such as strings, dates, or numbers.
 
 For information on valid date and numeric formats used in this transform, view the Date Formatting Table and Number Formatting Table.
@@ -61,10 +61,7 @@ The typical example that comes to mind is reading from a text file and writing b
 |Add filename to result|Adds the CSV filename(s) read to the result of this pipeline.
 A unique list is being kept in memory that can be used in the next workflow action in a workflow, for example in another pipeline.
 |The row number field name (optional)|The name of the Integer field that will contain the row number in the output of this transform.
-|Running in parallel?|Check this box if you will have multiple instances of this transform running (transform copies) and if you want each instance to read a separate part of the CSV file(s).
-When reading multiple files, the total size of all files is taken into consideration to split the workload.
-In that specific case, make sure that ALL transform copies receive all files that need to be read, otherwise, the parallel algorithm will not work correctly (for obvious reasons).
-WARNING: For technical reasons, parallel reading of CSV files is only supported on files that don't have fields with line breaks or carriage returns in them.
+|Running in parallel?|Opt in to independent ranges for a single local file specified in *Filename*. See <<parallel-reading,Parallel reading>> for requirements and fallback behavior.
 |File Encoding|Specify the encoding of the file being read.
 |Schema Definition|Name of the xref:metadata-types/static-schema-definition.adoc[Schema Definition] that we want to reference.
 |Fields Table|This table contains an ordered list of fields to be read from the target file.
@@ -75,6 +72,19 @@ All fields identified will be added to the Fields Table.
 Fills the Fields Table with the fields a data catalog, such as DataHub, has for the file: names, types, lengths and precisions. Dates get no format, so they use Hop's default format: check it against the file.
 See xref:metadata-types/data-catalog.adoc#_get_fields_from_a_data_catalog[Get fields from a data catalog].
 |===
+
+[[parallel-reading]]
+== Parallel reading
+
+Enable *Running in parallel?* on a CSV Input that has no incoming hops and reads one regular local file. The file may be specified using variables. Local execution can use transform copies; engines that support source splitting may assign ranges to independent workers. For distributed reads, every worker must be able to read the same unchanged file at the resolved absolute path.
+
+The input must use UTF-8, US-ASCII, or ISO-8859-1 (explicitly or as the default encoding), with no BOM or a UTF-8 BOM. Each record must occupy one physical line: disable the multiline-fields option and do not supply embedded line breaks, even in quoted fields. The delimiter and optional enclosure must each be one byte and cannot be a line break. Row numbering, *Add filename to result*, and *Ignore manual fields* are not supported for split reads.
+
+Split boundaries follow row starts rather than ending at a per-copy byte quota. The first range consumes the header, if present, and every range uses the same configured fields. A small file or a file with very long rows may use fewer ranges than requested. Parallel output order is not guaranteed.
+
+On Local, set the source's number of copies to the desired parallelism. When inline chaining is enabled, matching one-to-one copy lanes can fuse into eligible downstream transforms; merge and split/rejoin boundaries stay buffered. Beam uses the transform copy count as a split-count hint and schedules bounded readers. Native Spark schedules split readers as tasks and uses its source partition setting as a hint.
+
+With parallel reading requested and multiple local copies, an unsupported static configuration reads serially on the first copy. Filenames supplied by upstream rows cannot be split; use one copy or turn off parallel reading so each copy reads the filenames it actually receives.
 
 == Samples
 

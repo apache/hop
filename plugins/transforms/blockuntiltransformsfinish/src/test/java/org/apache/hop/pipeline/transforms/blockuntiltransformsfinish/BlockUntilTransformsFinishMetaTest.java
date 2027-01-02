@@ -21,10 +21,41 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.pipeline.PipelineHopMeta;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.PipelineBufferDeadlockAnalyzer;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.Test;
 
 class BlockUntilTransformsFinishMetaTest {
+
+  @Test
+  void onlyIndependentCompletionWaitsSuppressWarningsButNotObservation() {
+    final var pipeline = new PipelineMeta();
+    final var fountain = new TransformMeta("Fountain", new DummyMeta());
+    final var amber = new TransformMeta("Amber", new DummyMeta());
+    final var indigo = new TransformMeta("Indigo", new DummyMeta());
+    final var bell = new TransformMeta("Bell", new DummyMeta());
+    final var barrier = new BlockUntilTransformsFinishMeta();
+    final var canvas = new TransformMeta("Canvas", barrier);
+    List.of(fountain, amber, indigo, bell, canvas).forEach(pipeline::addTransform);
+    for (final var pigment : List.of(amber, indigo)) {
+      pipeline.addPipelineHop(new PipelineHopMeta(fountain, pigment));
+      pipeline.addPipelineHop(new PipelineHopMeta(pigment, canvas));
+    }
+    final var signal = new PipelineHopMeta(fountain, bell);
+    pipeline.addPipelineHop(signal);
+    barrier.getBlockingTransforms().add(new BlockingTransform("Bell", "0"));
+    assertEquals(1, PipelineBufferDeadlockAnalyzer.analyze(pipeline).size());
+    signal.setEnabled(false);
+    assertEquals(0, PipelineBufferDeadlockAnalyzer.analyze(pipeline).size());
+    assertEquals(2, PipelineBufferDeadlockAnalyzer.observationHops(pipeline).size());
+    barrier.getBlockingTransforms().add(new BlockingTransform("Amber", "0"));
+    assertEquals(1, PipelineBufferDeadlockAnalyzer.analyze(pipeline).size());
+    barrier.setBlockingTransforms(List.of(new BlockingTransform("Missing", "0")));
+    assertEquals(1, PipelineBufferDeadlockAnalyzer.analyze(pipeline).size());
+  }
 
   @Test
   void testXmlRoundTrip() throws Exception {

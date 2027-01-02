@@ -37,6 +37,14 @@ public @interface HopMetadataProperty {
   String key() default "";
 
   /**
+   * Optional JSON-only alternate key for a String property previously stored as an int. A string
+   * that parses as a signed 32-bit integer after trimming is written as a number under {@link
+   * #key()}; other values, including null, are written under this alternate key instead. Both keys
+   * are read as strings (or null), with the alternate key taking precedence regardless of order.
+   */
+  String jsonNonIntegerKey() default "";
+
+  /**
    * @return Set to true if you want this String field to be stored as a password: encoded or
    *     obfuscated
    */

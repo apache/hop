@@ -122,6 +122,22 @@ public final class TableInputPartitioning {
     return Long.parseLong(v);
   }
 
+  static int effectiveNumPartitions(long lowerBound, long upperBound, int numPartitions) {
+    if (numPartitions <= 1 || lowerBound == upperBound) {
+      return 1;
+    }
+    if (lowerBound > upperBound) {
+      throw new IllegalArgumentException(
+          "Operation not allowed: the lower bound of partitioning column is larger than the upper "
+              + "bound. Lower bound: "
+              + lowerBound
+              + "; Upper bound: "
+              + upperBound);
+    }
+    long range = upperBound - lowerBound; // may overflow; handles Lower=MIN/Upper=MAX
+    return (range >= numPartitions || range < 0) ? numPartitions : (int) range;
+  }
+
   /**
    * Exact port of {@code JDBCRelation#columnPartition} arithmetic for one partition: returns the
    * per-partition {@code WHERE} clause (already dialect-qualified) and the subquery text.
@@ -142,6 +158,7 @@ public final class TableInputPartitioning {
 
     String qualified = databaseMeta == null ? column : databaseMeta.quoteField(column);
 
+    int effectiveNumPartitions = effectiveNumPartitions(lowerBound, upperBound, numPartitions);
     if (numPartitions <= 1 || lowerBound == upperBound) {
       if (sliceIndex != 0) {
         return new TableInputPartitionSlice(
@@ -151,18 +168,6 @@ public final class TableInputPartitioning {
       return new TableInputPartitionSlice(
           null, column, qualified, numPartitions, databaseMeta, sliceIndex, lowerBound, upperBound);
     }
-    if (lowerBound > upperBound) {
-      throw new IllegalArgumentException(
-          "Operation not allowed: the lower bound of partitioning column is larger than the upper "
-              + "bound. Lower bound: "
-              + lowerBound
-              + "; Upper bound: "
-              + upperBound);
-    }
-
-    long range = upperBound - lowerBound; // may overflow; handles Lower=MIN/Upper=MAX
-    int effectiveNumPartitions =
-        (range >= numPartitions || range < 0) ? numPartitions : (int) range;
 
     BigDecimal upperStride =
         BigDecimal.valueOf(upperBound)

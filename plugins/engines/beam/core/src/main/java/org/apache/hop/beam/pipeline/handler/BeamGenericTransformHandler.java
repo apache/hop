@@ -26,6 +26,7 @@ import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.coders.KvCoder;
 import org.apache.beam.sdk.coders.StringUtf8Coder;
 import org.apache.beam.sdk.coders.VoidCoder;
+import org.apache.beam.sdk.io.Read;
 import org.apache.beam.sdk.transforms.Create;
 import org.apache.beam.sdk.transforms.Flatten;
 import org.apache.beam.sdk.transforms.GroupByKey;
@@ -41,6 +42,7 @@ import org.apache.beam.sdk.values.TupleTag;
 import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.beam.core.fn.StringToHopRowFn;
 import org.apache.hop.beam.core.shared.VariableValue;
+import org.apache.hop.beam.core.source.HopSplitBoundedSource;
 import org.apache.hop.beam.core.transform.TransformBatchTransform;
 import org.apache.hop.beam.core.transform.TransformTransform;
 import org.apache.hop.beam.core.util.HopBeamUtil;
@@ -53,12 +55,15 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.metadata.SerializableMetadataProvider;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.DistributedPartitioning;
 import org.apache.hop.pipeline.IPartitioner;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.ISplittableSource;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -227,6 +232,36 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
     // If we have no previous transform, it's an input transform.  We need to start from pipeline
     //
     boolean inputTransform = input == null;
+
+    if (inputTransform
+        && (previousTransforms == null || previousTransforms.isEmpty())
+        && transformMeta.getTransform() instanceof ISplittableSource splittableSource
+        && useSplitSource(pipelineMeta, transformMeta)) {
+      // Copies are a planning hint, not a requirement on the runner or the source planner.
+      int desiredSplits = Math.max(1, transformMeta.getCopies(variables));
+      List<SourceSplit> splits =
+          splittableSource.planSourceSplits(pipelineMeta, transformMeta, variables, desiredSplits);
+      if (!splits.isEmpty()) {
+        HopSplitBoundedSource source =
+            new HopSplitBoundedSource(
+                transformMeta.getName(),
+                transformMeta.getTransformPluginId(),
+                transformMeta.getXml(),
+                splits,
+                getVariableValues(variables),
+                new SerializableMetadataProvider(metadataProvider).toJson(),
+                JsonRowMeta.toJson(pipelineMeta.getTransformFields(variables, transformMeta)));
+        transformCollectionMap.put(
+            transformMeta.getName(), pipeline.apply(transformMeta.getName(), Read.from(source)));
+        log.logBasic(
+            "Handled generic split source '"
+                + transformMeta.getName()
+                + "' with "
+                + splits.size()
+                + " split(s)");
+        return;
+      }
+    }
 
     String transformMetaInterfaceXml =
         XmlHandler.openTag(TransformMeta.XML_TAG)
@@ -510,6 +545,22 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
   private boolean runsOnce(TransformMeta transformMeta) {
     return checkTransformCopiesForReducedParallelism(transformMeta)
         || needsSingleThreading(transformMeta);
+  }
+
+  private boolean useSplitSource(PipelineMeta pipelineMeta, TransformMeta transformMeta) {
+    if (!pipelineMeta.findPreviousTransforms(transformMeta, true).isEmpty()
+        || (transformMeta.getTransformErrorMeta() != null
+            && transformMeta.getTransformErrorMeta().isEnabled())
+        || needsSingleThreading(transformMeta)
+        || checkTransformCopiesForReducedParallelism(transformMeta)) {
+      return false;
+    }
+    ITransformIOMeta ioMeta = transformMeta.getTransform().getTransformIOMeta();
+    // A standalone source may declare an optional INFO slot (for example Table Input).
+    return ioMeta.getInfoStreams().stream()
+            .noneMatch(
+                stream -> stream.getTransformMeta() != null || !Utils.isEmpty(stream.getSubject()))
+        && ioMeta.getTargetStreams().isEmpty();
   }
 
   public static boolean needsBatching(IVariables variables, TransformMeta transformMeta) {

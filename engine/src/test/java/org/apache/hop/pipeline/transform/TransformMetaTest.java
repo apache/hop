@@ -87,6 +87,47 @@ class TransformMetaTest {
     Assertions.assertEquals(fromXml.getXml(), meta.getXml());
   }
 
+  @Test
+  void upstreamChainingPoliciesRoundTripAndPreserveLegacyValues() throws Exception {
+    final var meta = new TransformMeta("id", "name", new Missing("name", "id"));
+    final String group = "hop-inline-chaining";
+    final String tag = "allow_chaining_with_upstream";
+    final String defaultXml = meta.getXml();
+    Assertions.assertFalse(defaultXml.contains(tag));
+    Assertions.assertEquals(
+        InlineChainingPolicy.AUTO, TransformMeta.fromXml(defaultXml).getInlineChainingPolicy());
+
+    for (final var policy :
+        new InlineChainingPolicy[] {InlineChainingPolicy.ALWAYS, InlineChainingPolicy.NEVER}) {
+      final String code = policy == InlineChainingPolicy.ALWAYS ? "Y" : "N";
+      meta.setInlineChainingPolicy(policy);
+      Assertions.assertEquals(code, meta.getAttribute(group, tag));
+      final var loaded = TransformMeta.fromXml(meta.getXml());
+      Assertions.assertEquals(policy, loaded.getInlineChainingPolicy());
+      Assertions.assertEquals(policy, ((TransformMeta) loaded.clone()).getInlineChainingPolicy());
+      final var replacement = new TransformMeta();
+      replacement.replaceMeta(loaded);
+      Assertions.assertEquals(policy, replacement.getInlineChainingPolicy());
+      loaded.setInlineChainingPolicy(InlineChainingPolicy.AUTO);
+      Assertions.assertEquals(defaultXml, loaded.getXml());
+    }
+  }
+
+  @Test
+  void upstreamChainingBooleanAccessorsRetainLegacyBehavior() {
+    final var meta = new TransformMeta();
+    assertTrue(meta.isAllowChainingWithUpstream());
+    meta.setAllowChainingWithUpstream(false);
+    Assertions.assertEquals(InlineChainingPolicy.NEVER, meta.getInlineChainingPolicy());
+    Assertions.assertFalse(meta.isAllowChainingWithUpstream());
+    meta.setAllowChainingWithUpstream(true);
+    Assertions.assertEquals(InlineChainingPolicy.AUTO, meta.getInlineChainingPolicy());
+    meta.setInlineChainingPolicy(InlineChainingPolicy.ALWAYS);
+    assertTrue(meta.isAllowChainingWithUpstream());
+    meta.setAllowChainingWithUpstream(true);
+    Assertions.assertEquals(InlineChainingPolicy.ALWAYS, meta.getInlineChainingPolicy());
+  }
+
   private static TransformMeta createTestMeta() throws Exception {
     ITransformMeta transformMetaInterface = mock(ITransformMeta.class);
     when(transformMetaInterface.clone()).thenReturn(transformMetaInterface);
@@ -185,6 +226,9 @@ class TransformMetaTest {
     group2Map.put("key-2-1", "value-2-1");
     group2Map.put("key-2-2", "value-2-2");
 
+    Assertions.assertFalse(
+        XmlMetadataUtil.serializeObjectToXml(source).contains("allow_chaining_with_upstream"));
+    source.setAllowChainingWithUpstream(false);
     String xml = XmlMetadataUtil.serializeObjectToXml(source);
     TransformMeta copy =
         XmlMetadataUtil.deSerializeFromXml(
@@ -196,6 +240,7 @@ class TransformMetaTest {
     Assertions.assertEquals("description1", copy.getDescription());
     Assertions.assertEquals("3", copy.getCopiesString());
     Assertions.assertTrue(copy.isDistributes());
+    Assertions.assertFalse(copy.isAllowChainingWithUpstream());
     Assertions.assertEquals(101, copy.getLocation().x);
     Assertions.assertEquals(102, copy.getLocation().y);
     TransformPartitioningMeta transformPartitioningMeta = copy.getTransformPartitioningMeta();
@@ -205,7 +250,7 @@ class TransformMetaTest {
     // Validate the attributes map
     //
     Map<String, Map<String, String>> copyAttributesMap = copy.getAttributesMap();
-    Assertions.assertEquals(2, copyAttributesMap.size());
+    Assertions.assertEquals(3, copyAttributesMap.size());
     Map<String, String> group1 = copyAttributesMap.get("group1");
     Assertions.assertEquals("value-1-1", group1.get("key-1-1"));
     Assertions.assertEquals("value-1-2", group1.get("key-1-2"));
