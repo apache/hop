@@ -83,3 +83,4 @@ The samples project has:
 * `transforms/csvinput-basic.hpl`, which reads `files/books-tiny-file.csv` and adds a row number.
 Run `transforms/textfileoutput-tiny-file.hpl` first: it creates that file.
 * `workflows/write-read-huge-file.hwf`, which writes a file of 25 million rows with `workflows/textfileoutput-huge-file.hpl` and reads it back with `workflows/csvinput-huge-file.hpl`: CSV input with 4 copies and parallel reading.
+* `transforms/csvinput-with-schemadefinition.hpl`, which reads `files/file-1-transactions.csv` with the fields of the static schema definition `Test Schema`, see xref:metadata-types/static-schema-definition.adoc[Static Schema Definition].

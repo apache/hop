@@ -55,9 +55,9 @@ limitations under the License.
       <width>720</width>
       <xloc>64</xloc>
       <yloc>32</yloc>
-      <note>Lists Slack workspace channels via REST connection &quot;slack-conversations&quot; (metadata/restconnection/slack-conversations.json): BODY_CURSOR pagination on POST form body, limit=5 per page.
+      <note>Lists Slack workspace channels via REST connection &quot;slack-conversations&quot; (metadata/rest-connection/slack-conversations.json): BODY_CURSOR pagination on POST form body, limit=5 per page.
 
-Slack is a public API but requires a bot token. Set the SLACK_BOT_TOKEN environment/project variable (xoxb-...) with scopes channels:read or conversations:read. The static body field supplies token and types; Hop merges limit and cursor on each page.
+Slack is a public API but requires a bot token. Set the SLACK_BOT_TOKEN environment/project variable (xoxb-...) with scopes channels:read or conversations:read. Get variables builds the body with the token and types, so the variable is resolved; Hop merges limit and cursor on each page.
 
 Split path $.channels[*] emits one row per channel. maxPagesLoops=10 is a safeguard.
 </note>
@@ -88,7 +88,7 @@ Split path $.channels[*] emits one row per channel. maxPagesLoops=10 is a safegu
   </transform>
   <transform>
     <name>Slack POST body</name>
-    <type>Constant</type>
+    <type>GetVariable</type>
     <description/>
     <distribute>Y</distribute>
     <copies>1</copies>
@@ -98,12 +98,12 @@ Split path $.channels[*] emits one row per channel. maxPagesLoops=10 is a safegu
     </partitioning>
     <fields>
       <field>
-        <nullif>token=${SLACK_BOT_TOKEN}&amp;types=public_channel</nullif>
-        <name>request_body</name>
-        <type>String</type>
         <length>-1</length>
+        <name>request_body</name>
         <precision>-1</precision>
-        <set_empty_string>N</set_empty_string>
+        <trim_type>none</trim_type>
+        <type>String</type>
+        <variable>token=${SLACK_BOT_TOKEN}&amp;types=public_channel</variable>
       </field>
     </fields>
     <GUI>
