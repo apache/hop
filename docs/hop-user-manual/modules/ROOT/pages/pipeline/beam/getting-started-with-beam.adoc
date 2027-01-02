@@ -78,7 +78,7 @@ A run configuration for an engine whose plugin is not installed does not load un
 ====
 *Java:* Hop requires *Java {java-version}* for the Hop process (GUI, hop-run, hop-server) and for the fat jar executed on Beam workers. Spark/Flink clusters must run a JVM that can load that bytecode (Java {java-version}).
 
-*Spark (measured):* With Hop {page-component-version} / Beam {beam-version} on *Java {java-version}*, only *Spark 3.5.x* is supported for client-mode submit (`spark://…`). Spark 3.4 and earlier fail on Java {java-version} with `NoSuchMethodException: java.nio.DirectByteBuffer.<init>(long,int)` ([SPARK-42369](https://issues.apache.org/jira/browse/SPARK-42369), fixed in Spark 3.5.0). Matching client packs to the cluster does not overcome that JDK limit. See `integration-tests/spark/MATRIX-REPORT.md`. Beam upstream docs may still mention 3.2.x; that is not Hop’s measured support on Java {java-version}.
+*Spark:* Hop {page-component-version} uses Beam {beam-version} with Spark {beam-spark-version} client libraries. On *Java {java-version}*, only *Spark 3.5.x* is supported for client-mode submit (`spark://…`); this was measured with Hop 2.19, Beam 2.74 and Spark 3.5.7. Spark 3.4 and earlier fail on Java {java-version} with `NoSuchMethodException: java.nio.DirectByteBuffer.<init>(long,int)` (https://issues.apache.org/jira/browse/SPARK-42369[SPARK-42369], fixed in Spark 3.5.0). Matching client packs to the cluster does not overcome that JDK limit. See `integration-tests/spark/MATRIX-REPORT.md`. Beam upstream docs may still mention 3.2.x; that is not Hop’s measured support on Java {java-version}.
 ====
 
 |===

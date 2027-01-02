@@ -31,7 +31,7 @@ Check the xref:pipeline/beam/running-the-beam-samples.adoc#prerequisites[prerequ
 
 Check the xref:pipeline/beam/getting-started-with-beam.adoc#supportedversions[Supported Versions] on the Getting Started With Beam page to find the latest supported Spark version for your Hop version.
 
-For example, for Hop 2.21, the supported Spark version is {beam-spark-version} (3.5.x).
+For example, for Hop {page-component-version}, the supported Spark version is {beam-spark-version} (3.5.x).
 
 Download your selected Spark version and unzip to a convenient location.
 

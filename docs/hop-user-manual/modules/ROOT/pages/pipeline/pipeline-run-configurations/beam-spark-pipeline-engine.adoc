@@ -27,7 +27,7 @@ The Apache Spark Runner can be used to execute Beam pipelines using Apache Spark
 
 IMPORTANT: Hop itself always runs on *Java {java-version}* (driver and fat-jar bytecode). Spark standalone clusters used with Hop must also provide a Java {java-version} runtime so workers can execute Hop transforms.
 
-*Measured support (client submit, Java {java-version}):* *Spark 3.5.x* only (current pinned version *{beam-spark-version}*, Beam *{beam-version}*). Hop requires *Java {java-version}*; Spark did not handle the JDK {java-version} `DirectByteBuffer` constructor change until [SPARK-42369](https://issues.apache.org/jira/browse/SPARK-42369) (fixed in *Spark 3.5.0*). Therefore *Spark 3.4.x and earlier cannot run* with Hop on Java {java-version} — even with a matching client pack and fat jar.
+*Supported for client submit:* *Spark 3.5.x* only (pinned version *{beam-spark-version}*, with Beam *{beam-version}*). This was measured with Hop 2.19, Beam 2.74 and Spark 3.5.7. Hop requires *Java {java-version}*; Spark did not handle the JDK {java-version} `DirectByteBuffer` constructor change until https://issues.apache.org/jira/browse/SPARK-42369[SPARK-42369] (fixed in *Spark 3.5.0*). Therefore *Spark 3.4.x and earlier cannot run* with Hop on Java {java-version} — even with a matching client pack and fat jar.
 
 For `spark://master` client mode on 3.5.x, the **Spark client libraries on the Hop driver and in the fat jar should still match the cluster patch/minor** (default pack under `lib/spark-client/`, currently {beam-spark-version}).
 

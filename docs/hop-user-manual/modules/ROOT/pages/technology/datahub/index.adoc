@@ -44,6 +44,49 @@ installed as well: it shares that plugin's lineage mapping, asynchronous deliver
 
 To put a whole project in DataHub without running it, see <<Publishing a project without running it>>.
 
+[[local-lab]]
+== Try it on your machine
+
+https://docs.datahub.com/docs/quickstart[DataHub's quickstart] runs DataHub in Docker, for a developer machine and not for production.
+DataHub asks for 8 GB of memory for it.
+With the DataHub command line installed, start it with:
+
+[source,bash]
+----
+datahub docker quickstart
+----
+
+Install both plugins, as the DataHub plugin needs the OpenLineage one:
+
+[source,bash]
+----
+hop marketplace install hop-tech-openlineage hop-tech-datahub
+----
+
+Take `demo.hpl` and `customers.csv` from the xref:technology/openlineage/index.adoc#local-lab[OpenLineage lab].
+Set `HOP_HOME` to your Hop installation directory, then run the pipeline from the directory with both files:
+
+[source,bash]
+----
+HOP_LINEAGE_ENABLED=Y \
+HOP_LINEAGE_SINK_IDS=datahub \
+HOP_LINEAGE_DATAHUB_URL=http://localhost:8080 \
+"$HOP_HOME/hop-run.sh" -r local -f "$PWD/demo.hpl"
+----
+
+At the end, the log reports what the sink delivered:
+
+----
+DataHub sink metrics: sent=6, failed=0, rejected=0, dropped=0
+----
+
+Open http://localhost:9002[DataHub], sign in with `datahub` / `datahub` and search for `demo`.
+The pipeline has the tasks _Read customers_ and _Write customers_, and its lineage runs from `customers.csv` to `customers-copy.csv`.
+A new pipeline can take a few seconds to show up in the search.
+
+If nothing arrives, see xref:metadata-types/lineage-sink.adoc#troubleshooting[Troubleshooting].
+`datahub docker quickstart --stop` stops DataHub, and `datahub docker nuke` removes it with its data.
+
 == What you see in DataHub
 
 [cols="1,2",options="header"]

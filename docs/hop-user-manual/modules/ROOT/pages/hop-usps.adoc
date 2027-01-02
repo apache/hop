@@ -14,7 +14,7 @@ KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
 ////
-:description: Hop differentiates itself from other platforms through metadata-driven design, a visual IDE, a lightweight kernel with a Marketplace, portable execution engines (Local, Remote, Native Spark, Apache Beam), built-in testing and linting, OpenLineage/DataHub/OpenTelemetry integrations, and AI/MCP tooling.
+:description: Hop differentiates itself from other platforms through metadata-driven design, a visual IDE, a lightweight kernel with a Marketplace, portable execution engines (Local, Remote, Native Spark, Apache Beam), unit testing and linting, OpenLineage/DataHub/OpenTelemetry integrations, and AI/MCP tooling.
 
 [[USPs]]
 
@@ -54,7 +54,7 @@ See xref:pipeline/choosing-an-engine.adoc[Choosing an execution engine] to compa
 
 == Open Observability and Lineage
 
-Hop emits open-standard telemetry and lineage directly from the engine, without locking you into a vendor platform:
+Hop emits open-standard telemetry and lineage directly from the engine, through plugins you install from the xref:hop-tools/hop-marketplace.adoc[Marketplace], without locking you into a vendor platform:
 
 * **xref:opentelemetry.adoc[OpenTelemetry]** exports traces, metrics, and logs over OTLP (HTTP or gRPC), with `trace_id` and `span_id` correlation.
 * **xref:technology/openlineage/index.adoc[OpenLineage]** emits spec-correct run events, SQL-derived and stream column lineage, and a versioned dataset identity contract to collectors such as Marquez.
@@ -65,12 +65,12 @@ Hop emits open-standard telemetry and lineage directly from the engine, without 
 Through proper logging and monitoring, you’ll know if your Hop workflows and pipelines run without errors. However, that doesn’t tell you whether your data was processed correctly:
 
 * xref:pipeline/pipeline-unit-testing.adoc[Pipeline unit tests] validate output against golden data sets and can report assertion results to OpenLineage/DataHub.
-* xref:linting/index.adoc[Linting] (`hop lint`) checks projects against configurable rule packs in Hop GUI and CI.
-* xref:hop-tools/hop-schema.adoc[Schema validation] (`hop schema --validate`) validates pipeline and workflow XML and metadata definitions before deployment.
+* xref:linting/index.adoc[Linting] (`hop lint`, a Marketplace plugin) checks projects against configurable rule packs in Hop GUI and CI.
+* xref:hop-tools/hop-schema.adoc[Schema validation] (`hop schema --validate`) checks pipeline and workflow files before deployment, including whether the connections and metadata objects they use exist.
 
 == Templates, AI Assistant, and MCP
 
-Hop speeds up everyday engineering with reusable xref:hop-tools/hop-template.adoc[project and item templates], an in-IDE xref:hop-gui/perspective-ai-advisor.adoc[AI Assistant], and a built-in xref:hop-tools/hop-mcp.adoc[MCP server] (`hop mcp serve`) that lets AI tools inspect, validate, and propose edits to Hop pipelines, workflows, and metadata safely.
+Hop speeds up everyday engineering with reusable xref:hop-tools/hop-template.adoc[project and item templates], an in-IDE xref:hop-gui/perspective-ai-advisor.adoc[AI Assistant], and an xref:hop-tools/hop-mcp.adoc[MCP server] (`hop mcp serve`, a Marketplace plugin) that lets AI tools inspect, validate, and propose edits to Hop pipelines, workflows, and metadata safely.
 
 == Projects, Environments, and Life Cycle Management
 

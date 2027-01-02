@@ -37,16 +37,16 @@ Start simple on the **Native Local** engine during development, then move to ano
 |Single machine; memory bound for accumulating transforms
 
 |xref:pipeline/pipeline-run-configurations/native-remote-pipeline-engine.adoc[Native Remote] / xref:pipeline/pipeline-run-configurations/native-load-balancing-pipeline-engine.adoc[Load-balancing]
-|Batch
+|Same as Native Local, when the server runs the pipeline on its local engine
 |One or more xref:hop-server/index.adoc[Hop Server] instances
 |Running jobs remotely near data sources without spinning up Spark/Flink
-|No distributed Dataset/windowing model; still JVM-per-node
+|Each pipeline runs on one server; load-balancing spreads whole pipeline runs, not the rows of one pipeline
 
 |xref:pipeline/spark/getting-started-with-native-spark.adoc[Native Spark]
 |Batch & lakehouse (Delta / Iceberg)
 |Spark 4.1.x (pinned {spark-version}, Scala 2.13, Java {java-version})
 |Large batch files, lakehouse tables, YARN, standalone Spark, Databricks
-|Batch only (no streaming/windows); no Beam-only transforms; copy count / partition schemas ignored
+|Batch only (no streaming/windows); no Beam-only transforms; copy count ignored; partitioning becomes a Spark shuffle
 
 |xref:pipeline/pipeline-run-configurations/beam-direct-pipeline-engine.adoc[Beam Direct]
 |Batch & streaming (local validation)
@@ -58,25 +58,28 @@ Start simple on the **Native Local** engine during development, then move to ano
 |Batch & streaming
 |Spark 3.5.x (pinned {beam-spark-version}, Scala 2.12, Java {java-version})
 |Existing Spark 3.5 clusters, streaming/windowing on Spark, Beam-only I/O
-|Requires Spark 3.5+ on Java {java-version}; no preview/debugging; no Delta/Iceberg lakehouse transforms
+|Requires a Spark 3.5.x cluster on Java {java-version}; no Delta/Iceberg lakehouse transforms
 
 |xref:pipeline/pipeline-run-configurations/beam-flink-pipeline-engine.adoc[Beam Flink]
 |Streaming-first & batch
 |Apache Flink {flink-version}.x (Beam {beam-version})
 |Low-latency streaming, checkpointing, stateful windows, Flink Kubernetes Operator
-|Fat jar required; some order-dependent Hop transforms refused
+|Fat jar required on a cluster (not for the embedded `[local]` master)
 
 |xref:pipeline/pipeline-run-configurations/beam-dataflow-pipeline-engine.adoc[Beam Dataflow]
 |Batch & streaming (managed)
 |Google Cloud Dataflow (Beam {beam-version})
 |Fully managed GCP jobs with autoscaling, BigQuery/Pub/Sub/GCS pipelines
-|Cold-start overhead (unsuitable for tiny files); GCP only; no preview/debugging
+|Cold-start overhead (unsuitable for tiny files); GCP only
 |===
+
+Of these engines, only Native Local has preview, debugging and unit tests.
+All Beam engines refuse a number of transforms that depend on the order of the rows, see xref:pipeline/beam/getting-started-with-beam.adoc#_unsupported_transforms[Unsupported transforms].
 
 == Decision rules of thumb
 
 1. **Developing, previewing, or running unit tests?**
-   Use **Native Local**. Preview, step-by-step debugging, and full unit-test interactivity work best here.
+   Use **Native Local**. It is the only engine in the table with preview, debugging and unit tests.
 2. **Data fits on one workstation or server (especially under a few GB with streaming rows)?**
    Stay on **Native Local** or **Native Remote** — distributed engines add startup latency (seconds to minutes) and fat-jar packaging overhead. Tune first with xref:best-practices/index.adoc#PerformanceBasics[Performance basics] and xref:sizing.adoc[Sizing Apache Hop].
 3. **Large batch files, Parquet/CSV/JSON at scale, Delta Lake, Apache Iceberg, or Databricks?**
@@ -88,8 +91,9 @@ Start simple on the **Native Local** engine during development, then move to ano
 
 == What changes when moving off Native Local
 
-* **Copies and partitioning are ignored:** Spark and Beam control parallelism via cluster partitions/parallelism, not Hop's xref:pipeline/specify-copies.adoc[copy count] or xref:pipeline/partitioning.adoc[partition schema].
-* **File paths:** Native Spark uses Hadoop/Spark URIs (`s3a://`, `/Volumes/...`), not Hop VFS aliases. See xref:pipeline/spark/paths-and-filesystems.adoc[Paths and file systems].
+* **Copies:** Native Spark and Beam don't use Hop's xref:pipeline/specify-copies.adoc[copy count] as a number of threads. Their parallelism comes from Spark partitions or the Beam runner.
+* **Partitioning:** Beam ignores a xref:pipeline/partitioning.adoc#supported-engines[partition schema]. Native Spark shuffles the rows for *Remainder of division*, *Hash on fields* and *Rebalance*, chooses the number of partitions itself, and refuses *Mirror to all partitions* and other partitioning plugins.
+* **File paths:** On Native Spark, the Spark File and Lake Table transforms take Spark/Hadoop URIs (`s3a://`, `/Volumes/...`), not Hop VFS paths. Classic transforms such as Text File Input keep using Hop VFS, which then has to work on every executor. See xref:pipeline/spark/paths-and-filesystems.adoc[Paths and file systems].
 * **Order-dependent transforms:** Distributed engines shuffle rows across workers; check the engine's supported/refused transform lists before porting an existing local pipeline.
 * **Observability and lineage:** Attach an xref:metadata-types/execution-information-location.adoc[Execution information location] or xref:metadata-types/lineage-sink.adoc[Lineage sink] where supported; note that cluster-mode Spark runs do not report per-transform row counters in Hop yet.
 

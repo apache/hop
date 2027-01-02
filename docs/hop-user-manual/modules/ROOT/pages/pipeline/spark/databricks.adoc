@@ -44,7 +44,7 @@ The native Spark engine needs a `SparkContext`, which only classic compute gives
 For an all-purpose cluster (*Compute* → *Create compute*, or *Edit* on an existing one):
 
 * *Access mode*: *Dedicated* (formerly *Single user*), assigned to the user of the access token.
-* *Databricks Runtime*: *18 LTS* (Scala 2.13, Spark 4.1). Hop's native Spark engine is built for Spark 4.1, and Runtime 18 runs Java 21, which the Hop classes need. Don't choose an ML runtime. Runtime 19 (Spark 4.2) runs Java 21 as well, but is a Spark version Hop is not built against.
+* *Databricks Runtime* (DBR): *18 LTS* (Scala 2.13, Spark 4.1). Hop's native Spark engine is built for Spark 4.1, and Runtime 18 runs Java 21, which the Hop classes need. Don't choose an ML runtime. Runtime 19 (Spark 4.2) runs Java 21 as well, but is a Spark version Hop is not built against.
 * *Node type* and size: a small node, single node or one worker, is enough to start. Set *auto termination* so an idle cluster stops; a run starts a stopped cluster again, which adds a few minutes.
 * Copy the *cluster id* from the URL of the cluster (`.../compute/clusters/<cluster id>`).
 
@@ -175,7 +175,7 @@ all-purpose cluster** or a classic **job cluster** (`new_cluster` in the Jobs AP
 |*Not* a good fit for full MainSpark JAR deploy today. Serverless has different job shape (environments / `environment_key` / `java_dependencies`), runtime limits (often older Java / constrained Spark), and no dynamic classic cluster create.
 
 |Premium (or equivalent) with **classic clusters** enabled
-|All-purpose clusters and/or classic job clusters (e.g. AWS `m5.*`, DBR with Spark 4.x)
+|All-purpose clusters and/or classic job clusters (e.g. AWS `m5.*`, DBR 18 LTS with Spark 4.1)
 |**Supported path.** Create or attach a classic cluster that can run your Spark / Java line, then use existing cluster id or `new_cluster`.
 |===
 
@@ -461,7 +461,7 @@ When the field is `new_cluster`, Hop can build:
 }
 ----
 
-* **`spark_version`** — Databricks Runtime string. Example: `18.x-scala2.13` (Runtime 18 LTS: Spark 4.1, Scala 2.13, Java 21). Align with the runtime you validated for the fat jar.
+* **`spark_version`** — DBR version string. Example: `18.x-scala2.13` (DBR 18 LTS: Spark 4.1, Scala 2.13, Java 21). Align with the runtime you validated for the fat jar.
 * **`node_type_id`** — cloud-specific. On **AWS**, prefer **`i3.xlarge`** (local NVMe SSD; no extra EBS block required). Avoid bare `m5.xlarge` without EBS (see <<faq-ebs-m5>>). Azure example: `Standard_DS3_v2`. Wrong type → create-job 400.
 * **`num_workers`** — worker count (string fields support variables).
 * Optional **full new_cluster JSON** overrides the structured fields when you need more knobs (Spark conf, single-node, EBS volumes, etc.).
