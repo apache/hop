@@ -358,6 +358,21 @@ class UpdateTest {
     verify(db, never()).emptyAndCommit(any(), anyBoolean(), anyInt(), anyBoolean());
   }
 
+  @Test
+  void skipLookupVariableOverridesTheCheckbox() throws Exception {
+    UpdateMeta meta = metaWith(false, List.of(idKey()));
+    meta.setSkipLookupVariable("SKIP_LOOKUP");
+
+    Update update = transformFor(meta, row("1", "Alice"), new QueueRowSet());
+    update.setVariable("SKIP_LOOKUP", "true");
+    while (update.processRow()) {
+      // drain the input
+    }
+
+    verify(db, never()).getLookup(any(PreparedStatement.class));
+    verify(db).insertRow(updateStatement, false, true);
+  }
+
   // ---------------------------------------------------------------- fixture
 
   private Update runRows(UpdateMeta meta, Object[] row) throws HopException {

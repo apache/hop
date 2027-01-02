@@ -38,7 +38,7 @@ If the row is found the row in the table is updated.
 |Use batch updates?|Allows the use of batch updates.
 |Rows per statement|With batch updates, the number of rows one UPDATE statement carries, on a database type with an UPDATE of several rows whose failed batches are recovered (see below). 100 for a new transform; a transform saved before this option existed updates one row per statement. Variables are allowed.
 See <<multirow,Several rows per statement>>.
-|Skip lookup|Skips the row lookup: every row is updated, whether its values changed or not.
+|Skip lookup|Skips the row lookup: every row is updated, whether its values changed or not. The checkbox value can be overridden by a variable.
 |Compare in database|Leaves out the lookup query and puts the comparison in the UPDATE itself, see <<compare-in-database>>.
 |Ignore lookup failure?|Allows the transform to skip lookup failures.
 |Flag field (key found)|Field which contains whether the key was found or not.

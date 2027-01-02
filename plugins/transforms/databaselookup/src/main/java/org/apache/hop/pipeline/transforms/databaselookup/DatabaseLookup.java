@@ -69,6 +69,22 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
+  /** "Enable cache": the variable when it is defined, otherwise the checkbox */
+  private boolean isCached() {
+    if (data.cached == null) {
+      data.cached = meta.isCached(this);
+    }
+    return data.cached;
+  }
+
+  /** "Load all data from table": the variable when it is defined, otherwise the checkbox */
+  private boolean isLoadingAllDataInCache() {
+    if (data.loadingAllDataInCache == null) {
+      data.loadingAllDataInCache = meta.isLoadingAllDataInCache(this);
+    }
+    return data.loadingAllDataInCache;
+  }
+
   /**
    * Performs the lookup based on the meta-data and the input row.
    *
@@ -88,7 +104,7 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
     boolean knownMiss = false;
 
     // First, check if we looked up before
-    if (meta.isCached()) {
+    if (isCached()) {
       add = data.cache.getRowFromCache(data.lookupMeta, lookupRow);
       if (add == NOT_FOUND) {
         // looked up before and found nothing: no need to ask the database again
@@ -103,7 +119,7 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
 
     if (add == null
         && !knownMiss
-        && (!(meta.isCached() && meta.isLoadingAllDataInCache()) || data.hasDBCondition)) {
+        && (!(isCached() && isLoadingAllDataInCache()) || data.hasDBCondition)) {
       // do not go to the
       // database when all rows
       // are in (exception LIKE
@@ -124,8 +140,7 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
     // Store in cache if we need to!
     // If we already loaded all data into the cache, storing more makes no sense.
     //
-    boolean storeInCache =
-        meta.isCached() && cacheNow && !meta.isLoadingAllDataInCache() && data.allEquals;
+    boolean storeInCache = isCached() && cacheNow && !isLoadingAllDataInCache() && data.allEquals;
 
     if (add == null) { // nothing was found, unknown code: add default values
       if (meta.getLookup().isEatingRowOnLookupFailure()) {
@@ -427,6 +442,25 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
     if (first) {
       first = false;
 
+      Boolean cacheFromVariable = meta.resolveCacheVariable(this);
+      if (cacheFromVariable != null) {
+        logBasic(
+            BaseMessages.getString(
+                PKG,
+                "DatabaseLookup.Log.CacheFromVariable",
+                meta.getCacheVariable(),
+                Boolean.toString(cacheFromVariable)));
+      }
+      Boolean loadAllFromVariable = meta.resolveCacheLoadAllVariable(this);
+      if (loadAllFromVariable != null) {
+        logBasic(
+            BaseMessages.getString(
+                PKG,
+                "DatabaseLookup.Log.CacheLoadAllFromVariable",
+                meta.getCacheLoadAllVariable(),
+                Boolean.toString(loadAllFromVariable)));
+      }
+
       Lookup lookup = meta.getLookup();
       List<KeyField> keyFields = lookup.getKeyFields();
       List<ReturnValue> returnValues = lookup.getReturnValues();
@@ -507,7 +541,7 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
         }
       }
 
-      if (meta.isCached()) {
+      if (isCached()) {
         data.cache = DefaultCache.newCache(data, meta.getCacheSize());
       }
 
@@ -543,7 +577,7 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
 
       // If the user selected to load all data into the cache at startup, that's what we do now...
       //
-      if (meta.isCached() && meta.isLoadingAllDataInCache()) {
+      if (isCached() && isLoadingAllDataInCache()) {
         loadAllTableDataIntoTheCache();
       }
     }

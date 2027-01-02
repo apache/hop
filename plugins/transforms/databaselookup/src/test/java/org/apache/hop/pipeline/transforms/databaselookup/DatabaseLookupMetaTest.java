@@ -303,8 +303,10 @@ class DatabaseLookupMetaTest {
   void cloneTest() throws Exception {
     DatabaseLookupMeta meta = new DatabaseLookupMeta();
     meta.setCached(true);
+    meta.setCacheVariable("USE_CACHE");
     meta.setCacheSize(123456);
     meta.setLoadingAllDataInCache(true);
+    meta.setCacheLoadAllVariable("LOAD_ALL");
     Lookup lookup = meta.getLookup();
     lookup.getKeyFields().add(new KeyField("aa", "gg", "ee", "cc"));
     lookup.getKeyFields().add(new KeyField("bb", "hh", "ff", "dd"));
@@ -340,6 +342,8 @@ class DatabaseLookupMetaTest {
     assertEquals(meta.isCached(), meta2.isCached());
     assertEquals(meta.getCacheSize(), meta2.getCacheSize());
     assertEquals(meta.isLoadingAllDataInCache(), meta2.isLoadingAllDataInCache());
+    assertEquals(meta.getCacheVariable(), meta2.getCacheVariable());
+    assertEquals(meta.getCacheLoadAllVariable(), meta2.getCacheLoadAllVariable());
 
     assertEquals(lookup.getKeyFields().size(), lookup2.getKeyFields().size());
     for (int i = 0; i < lookup.getKeyFields().size(); i++) {

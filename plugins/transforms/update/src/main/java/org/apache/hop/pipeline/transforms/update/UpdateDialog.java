@@ -43,6 +43,7 @@ import org.apache.hop.ui.core.dialog.EnterSelectionDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.core.gui.GuiResource;
+import org.apache.hop.ui.core.widget.CheckBoxVar;
 import org.apache.hop.ui.core.widget.ColumnInfo;
 import org.apache.hop.ui.core.widget.MetaSelectionLine;
 import org.apache.hop.ui.core.widget.NamingSchemeTypes;
@@ -103,7 +104,7 @@ public class UpdateDialog extends BaseTransformDialog {
 
   private final List<String> inputFields = new ArrayList<>();
 
-  private Button wSkipLookup;
+  private CheckBoxVar wSkipLookup;
 
   private Button wCompareInDatabase;
 
@@ -348,7 +349,7 @@ public class UpdateDialog extends BaseTransformDialog {
     fdlSkipLookup.top = new FormAttachment(wRowsPerStatement, margin);
     fdlSkipLookup.right = new FormAttachment(middle, -margin);
     wlSkipLookup.setLayoutData(fdlSkipLookup);
-    wSkipLookup = new Button(composite, SWT.CHECK);
+    wSkipLookup = new CheckBoxVar(variables, composite, SWT.CHECK, "");
     wSkipLookup.setToolTipText(BaseMessages.getString(PKG, "UpdateDialog.SkipLookup.Tooltip"));
     PropsUi.setLook(wSkipLookup);
     FormData fdSkipLookup = new FormData();
@@ -890,6 +891,7 @@ public class UpdateDialog extends BaseTransformDialog {
     wBatch.setSelection(input.isUseBatchUpdate());
     wRowsPerStatement.setText(Const.NVL(input.getRowsPerStatement(), ""));
     wSkipLookup.setSelection(input.isSkipLookup());
+    wSkipLookup.setVariableName(input.getSkipLookupVariable());
     wCompareInDatabase.setSelection(input.isCompareInDatabase());
     wErrorIgnored.setSelection(input.isErrorIgnored());
     if (input.getIgnoreFlagField() != null) {
@@ -966,6 +968,7 @@ public class UpdateDialog extends BaseTransformDialog {
     inf.setUseBatchUpdate(wBatch.getSelection());
     inf.setRowsPerStatement(wRowsPerStatement.getText());
     inf.setSkipLookup(wSkipLookup.getSelection());
+    inf.setSkipLookupVariable(wSkipLookup.getVariableName());
     inf.setCompareInDatabase(wCompareInDatabase.getSelection());
 
     if (log.isDebug()) {

@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.update;
 
+import static org.junit.Assert.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -76,7 +77,8 @@ class UpdateDialogUiTest extends SwtBotTestBase {
   private static final int TABLE_TEXT = 2;
   private static final int COMMIT_TEXT = 3;
   private static final int ROWS_PER_STATEMENT_TEXT = 4;
-  private static final int FLAG_FIELD_TEXT = 5;
+  private static final int SKIP_LOOKUP_VARIABLE_TEXT = 5;
+  private static final int FLAG_FIELD_TEXT = 6;
 
   // Check boxes in creation order, all on the General tab.
   private static final int BATCH_CHECK = 0;
@@ -195,6 +197,27 @@ class UpdateDialogUiTest extends SwtBotTestBase {
     assertEquals("name_stream", field.getUpdateStream());
   }
 
+  /** The variable name typed next to "skip lookup" is saved by OK. */
+  @Test
+  void skipLookupVariableIsWrittenBackToMeta() throws Exception {
+    UpdateMeta meta =
+        metaWith(
+            List.of(new UpdateKeyField("id_stream", "id", "=", "")),
+            List.of(new UpdateField("name", "name_stream")));
+
+    withDialog(
+        openerFor(meta),
+        bot -> {
+          SWTBot dialog = dialogBot(bot);
+
+          dialog.text(SKIP_LOOKUP_VARIABLE_TEXT).setText("SKIP_LOOKUP");
+
+          dialog.button(buttonLabel("System.Button.OK")).click();
+        });
+
+    assertEquals("SKIP_LOOKUP", meta.getSkipLookupVariable());
+  }
+
   /**
    * Skipping the lookup means no SELECT is issued, so there is no lookup that could fail and no key
    * to flag as found. The dialog has to clear and disable both options, and the cleared state is
@@ -299,7 +322,7 @@ class UpdateDialogUiTest extends SwtBotTestBase {
     assertFalse(meta.isSkipLookup());
     assertTrue(meta.isErrorIgnored());
     assertEquals("", meta.getIgnoreFlagField());
-    assertEquals(null, meta.getCompareInDatabaseConflict());
+    assertNull(meta.getCompareInDatabaseConflict(new Variables()));
   }
 
   /**
@@ -372,7 +395,7 @@ class UpdateDialogUiTest extends SwtBotTestBase {
     assertEquals("was_found", meta.getIgnoreFlagField());
     assertEquals(
         "UpdateMeta.CheckResult.CompareInDatabaseWithoutFlagField",
-        meta.getCompareInDatabaseConflict());
+        meta.getCompareInDatabaseConflict(new Variables()));
   }
 
   /** Rows the user blanked out are dropped rather than saved as empty keys/fields. */

@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
@@ -107,6 +108,11 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
       injectionKeyDescription = "DatabaseLookupMeta.Injection.Cache")
   private boolean cached;
 
+  @HopMetadataProperty(
+      key = "cache_variable",
+      injectionKeyDescription = "DatabaseLookupMeta.Injection.CacheVariable")
+  private String cacheVariable;
+
   /** Limit the cache size to this! */
   @HopMetadataProperty(
       key = "cache_size",
@@ -118,6 +124,11 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
       key = "cache_load_all",
       injectionKeyDescription = "DatabaseLookupMeta.Injection.CacheLoadAll")
   private boolean loadingAllDataInCache;
+
+  @HopMetadataProperty(
+      key = "cache_load_all_variable",
+      injectionKeyDescription = "DatabaseLookupMeta.Injection.CacheLoadAllVariable")
+  private String cacheLoadAllVariable;
 
   @HopMetadataProperty(key = "lookup")
   private Lookup lookup;
@@ -543,6 +554,40 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
    */
   public String getSchemaName() {
     return lookup.getSchemaName();
+  }
+
+  /**
+   * @return the value of the variable, or null when none is set or it is not defined
+   */
+  private static Boolean resolveBooleanVariable(String variableName, IVariables variables) {
+    if (Utils.isEmpty(variableName)) {
+      return null;
+    }
+    String name = variableName.trim();
+    String expression = name.startsWith("${") ? name : "${" + name + "}";
+    String value = variables.resolve(expression);
+    if (Utils.isEmpty(value) || value.equals(expression)) {
+      return null;
+    }
+    return ValueMetaBase.convertStringToBoolean(value.trim());
+  }
+
+  public Boolean resolveCacheVariable(IVariables variables) {
+    return resolveBooleanVariable(cacheVariable, variables);
+  }
+
+  public boolean isCached(IVariables variables) {
+    Boolean fromVariable = resolveCacheVariable(variables);
+    return fromVariable != null ? fromVariable : cached;
+  }
+
+  public Boolean resolveCacheLoadAllVariable(IVariables variables) {
+    return resolveBooleanVariable(cacheLoadAllVariable, variables);
+  }
+
+  public boolean isLoadingAllDataInCache(IVariables variables) {
+    Boolean fromVariable = resolveCacheLoadAllVariable(variables);
+    return fromVariable != null ? fromVariable : loadingAllDataInCache;
   }
 
   @Override

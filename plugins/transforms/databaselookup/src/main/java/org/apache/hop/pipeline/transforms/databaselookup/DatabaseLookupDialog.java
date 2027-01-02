@@ -43,6 +43,7 @@ import org.apache.hop.ui.core.dialog.EnterSelectionDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.core.gui.GuiResource;
+import org.apache.hop.ui.core.widget.CheckBoxVar;
 import org.apache.hop.ui.core.widget.ColumnInfo;
 import org.apache.hop.ui.core.widget.ColumnsResizer;
 import org.apache.hop.ui.core.widget.MetaSelectionLine;
@@ -78,10 +79,10 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
 
   private MetaSelectionLine<SchemaDefinition> wSchemaDefinition;
 
-  private Button wCache;
+  private CheckBoxVar wCache;
 
   private Label wlCacheLoadAll;
-  private Button wCacheLoadAll;
+  private CheckBoxVar wCacheLoadAll;
 
   private Label wlCacheSize;
   private Text wCacheSize;
@@ -336,11 +337,12 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     fdlCache.right = new FormAttachment(middle, -margin);
     fdlCache.top = new FormAttachment(wSchemaDefinition, margin);
     wlCache.setLayoutData(fdlCache);
-    wCache = new Button(fieldGeneralComp, SWT.CHECK);
+    wCache = new CheckBoxVar(variables, fieldGeneralComp, SWT.CHECK, "");
     PropsUi.setLook(wCache);
     FormData fdCache = new FormData();
     fdCache.left = new FormAttachment(middle, 0);
     fdCache.top = new FormAttachment(wlCache, 0, SWT.CENTER);
+    fdCache.right = new FormAttachment(100, 0);
     wCache.setLayoutData(fdCache);
     wCache.addSelectionListener(
         new SelectionAdapter() {
@@ -380,11 +382,12 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     fdlCacheLoadAll.right = new FormAttachment(middle, -margin);
     fdlCacheLoadAll.top = new FormAttachment(wCacheSize, margin);
     wlCacheLoadAll.setLayoutData(fdlCacheLoadAll);
-    wCacheLoadAll = new Button(fieldGeneralComp, SWT.CHECK);
+    wCacheLoadAll = new CheckBoxVar(variables, fieldGeneralComp, SWT.CHECK, "");
     PropsUi.setLook(wCacheLoadAll);
     FormData fdCacheLoadAll = new FormData();
     fdCacheLoadAll.left = new FormAttachment(middle, 0);
     fdCacheLoadAll.top = new FormAttachment(wlCacheLoadAll, 0, SWT.CENTER);
+    fdCache.right = new FormAttachment(100, 0);
     wCacheLoadAll.setLayoutData(fdCacheLoadAll);
     wCacheLoadAll.addSelectionListener(
         new SelectionAdapter() {
@@ -688,16 +691,25 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
             });
   }
 
+  private boolean isFixedOn(CheckBoxVar checkBox) {
+    return checkBox.getSelection() && Utils.isEmpty(checkBox.getVariableName());
+  }
+
+  private boolean isMaybeOn(CheckBoxVar checkBox) {
+    return checkBox.getSelection() || !Utils.isEmpty(checkBox.getVariableName());
+  }
+
   private void enableFields() {
     wlOrderBy.setEnabled(!wFailMultiple.getSelection());
     wOrderBy.setEnabled(!wFailMultiple.getSelection());
 
-    wCacheSize.setEnabled(wCache.getSelection() && !wCacheLoadAll.getSelection());
-    wlCacheSize.setEnabled(wCache.getSelection() && !wCacheLoadAll.getSelection());
-    wCacheLoadAll.setEnabled(wCache.getSelection());
-    wlCacheLoadAll.setEnabled(wCache.getSelection());
-    wFailMultiple.setEnabled(!wCache.getSelection());
-    wlFailMultiple.setEnabled(!wCache.getSelection());
+    boolean cacheSizeEnabled = isMaybeOn(wCache) && !isFixedOn(wCacheLoadAll);
+    wCacheSize.setEnabled(cacheSizeEnabled);
+    wlCacheSize.setEnabled(cacheSizeEnabled);
+    wCacheLoadAll.setEnabled(isMaybeOn(wCache));
+    wlCacheLoadAll.setEnabled(isMaybeOn(wCache));
+    wFailMultiple.setEnabled(!isFixedOn(wCache));
+    wlFailMultiple.setEnabled(!isFixedOn(wCache));
   }
 
   /** Copy information from the meta-data input to the dialog fields. */
@@ -705,8 +717,10 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     logDebug(BaseMessages.getString(PKG, "DatabaseLookupDialog.Log.GettingKeyInfo"));
 
     wCache.setSelection(input.isCached());
+    wCache.setVariableName(input.getCacheVariable());
     wCacheSize.setText("" + input.getCacheSize());
     wCacheLoadAll.setSelection(input.isLoadingAllDataInCache());
+    wCacheLoadAll.setVariableName(input.getCacheLoadAllVariable());
 
     Lookup lookup = input.getLookup();
 
@@ -766,8 +780,10 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     lookup.getReturnValues().clear();
 
     input.setCached(wCache.getSelection());
+    input.setCacheVariable(wCache.getVariableName());
     input.setCacheSize(Const.toInt(wCacheSize.getText(), 0));
     input.setLoadingAllDataInCache(wCacheLoadAll.getSelection());
+    input.setCacheLoadAllVariable(wCacheLoadAll.getVariableName());
 
     for (TableItem item : wKey.getNonEmptyItems()) {
       KeyField keyField = new KeyField();
