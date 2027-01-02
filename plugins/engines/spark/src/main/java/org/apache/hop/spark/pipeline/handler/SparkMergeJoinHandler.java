@@ -43,24 +43,18 @@ import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
-import org.apache.spark.sql.functions;
 
 /**
- * Merge join as a Spark join of the two inputs. As Hop's transform merges its inputs, sorted on the
- * keys: two null keys are equal, an empty String is null, each left row is joined with every right
- * row of its key, and the rows come out in key order, the left rows in their order and per left row
- * the right rows in theirs.
+ * Merge join as a Spark join of the two inputs, with the rows of Hop's transform: two null keys are
+ * equal, an empty String is null and each left row is joined with every right row of its key. The
+ * rows come out in no particular order, as with any Spark join: Spark picks the kind of join, and
+ * the pipeline sorts the rows after it when it needs them in an order.
  */
 public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
 
   private static final String RIGHT_PREFIX = "__spark_r__";
-  private static final String LEFT_ORDER = "__hop_merge_left_order";
-  private static final String RIGHT_ORDER = "__hop_merge_right_order";
   private static final String LEFT_KEY = "__hop_merge_left_key_";
   private static final String RIGHT_KEY = "__hop_merge_right_key_";
-
-  /** Spark's hint for a sort merge join, which never broadcasts a side. */
-  private static final String SHUFFLED_JOIN = "merge";
 
   @Override
   public boolean keepsInputsApart(TransformMeta transformMeta) {
@@ -134,11 +128,6 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
     for (String column : right.columns()) {
       rightPrefixed = rightPrefixed.withColumnRenamed(column, RIGHT_PREFIX + column);
     }
-    // The input order of each side, for the order of the output
-    Dataset<Row> leftNumbered =
-        left.withColumn(LEFT_ORDER, functions.monotonically_increasing_id());
-    Dataset<Row> rightNumbered =
-        rightPrefixed.withColumn(RIGHT_ORDER, functions.monotonically_increasing_id());
     IRowMeta leftFields =
         SparkHopColumns.normal(pipelineMeta.getTransformFields(variables, leftName));
     IRowMeta rightFields =
@@ -146,7 +135,6 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
     SparkSortKeys leftSortKeys = new SparkSortKeys(LEFT_KEY);
     SparkSortKeys rightSortKeys = new SparkSortKeys(RIGHT_KEY);
     Column joinCond = null;
-    List<Column> order = new ArrayList<>();
     for (int i = 0; i < leftKeys.size(); i++) {
       IValueMeta leftField = leftFields.searchValueMeta(leftKeys.get(i));
       IValueMeta rightField = rightFields.searchValueMeta(rightKeys.get(i));
@@ -157,29 +145,16 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
         // Hop compares both by the rules of the left field: its trim type, padding and case
         rightField = leftField;
       }
-      Column leftKey = leftSortKeys.key(leftNumbered.col(leftKeys.get(i)), leftField);
+      Column leftKey = leftSortKeys.key(left.col(leftKeys.get(i)), leftField);
       Column rightKey =
-          rightSortKeys.key(rightNumbered.col(RIGHT_PREFIX + rightKeys.get(i)), rightField);
+          rightSortKeys.key(rightPrefixed.col(RIGHT_PREFIX + rightKeys.get(i)), rightField);
       // Hop compares two nulls as equal
       Column part = leftKey.eqNullSafe(rightKey);
       joinCond = joinCond == null ? part : joinCond.and(part);
-      Column key = functions.coalesce(leftKey, rightKey);
-      // Descending after a Sort rows that sorted the key so
-      order.add(leftField != null && leftField.isSortedDescending() ? key.desc() : key.asc());
     }
-    order.add(functions.col(LEFT_ORDER).asc());
-    order.add(functions.col(RIGHT_ORDER).asc());
     String sparkJoinType = toSparkJoinType(meta.getJoinType());
-    // In key order, as Hop merges its sorted inputs: each left row with the right rows of its key.
-    // The sort samples its input in a job of its own. Both sides are shuffled for the join, so that
-    // job reads the shuffled rows: with a broadcast of one side it would run the transforms before
-    // the other side a second time
     Dataset<Row> joined =
-        leftSortKeys
-            .addTo(leftNumbered)
-            .hint(SHUFFLED_JOIN)
-            .join(rightSortKeys.addTo(rightNumbered).hint(SHUFFLED_JOIN), joinCond, sparkJoinType)
-            .orderBy(order.toArray(new Column[0]));
+        leftSortKeys.addTo(left).join(rightSortKeys.addTo(rightPrefixed), joinCond, sparkJoinType);
     // Output columns: the left fields, then the right fields with the names the transform gives
     IRowMeta outputFields = pipelineMeta.getTransformFields(variables, transformMeta);
     boolean outputKnown = outputFields.size() == left.columns().length + right.columns().length;

@@ -21,7 +21,7 @@ limitations under the License.
   <info>
     <name>0024-merge-join-null-keys</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>A full outer Merge join of two sorted inputs with null keys on both sides, spread over 4 partitions: Hop joins null keys with each other, and the rows come out in key order.</description>
+    <description>A full outer Merge join of two sorted inputs with null keys on both sides, spread over 4 partitions: Hop joins null keys with each other, whichever partition they are on. A Spark join gives its rows in no particular order, so Sort rows puts them in one.</description>
     <extended_description/>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
@@ -38,7 +38,8 @@ limitations under the License.
   <order>
     <hop><from>left</from><to>full outer join</to><enabled>Y</enabled></hop>
     <hop><from>right</from><to>full outer join</to><enabled>Y</enabled></hop>
-    <hop><from>full outer join</from><to>number</to><enabled>Y</enabled></hop>
+    <hop><from>full outer join</from><to>sort on lid, rid</to><enabled>Y</enabled></hop>
+    <hop><from>sort on lid, rid</from><to>number</to><enabled>Y</enabled></hop>
     <hop><from>number</from><to>joined out</to><enabled>Y</enabled></hop>
   </order>
   <transform>
@@ -244,6 +245,48 @@ limitations under the License.
     <GUI>
       <xloc>672</xloc>
       <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>sort on lid, rid</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field>
+        <name>lid</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>rid</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>384</xloc>
+      <yloc>200</yloc>
     </GUI>
   </transform>
   <transform_error_handling/>
