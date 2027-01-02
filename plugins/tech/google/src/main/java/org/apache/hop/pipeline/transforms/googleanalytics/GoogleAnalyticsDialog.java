@@ -30,16 +30,17 @@ import com.google.analytics.data.v1beta.RunReportResponse;
 import com.google.api.gax.core.FixedCredentialsProvider;
 import com.google.auth.Credentials;
 import com.google.auth.oauth2.ServiceAccountCredentials;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.exception.HopFileException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -472,7 +473,8 @@ public class GoogleAnalyticsDialog extends BaseTransformDialog {
   }
 
   private RunReportResponse getReportResponse() {
-    try (InputStream inputStream = new FileInputStream(keyFilename.getText())) {
+    try (InputStream inputStream =
+        HopVfs.getInputStream(variables.resolve(keyFilename.getText()), variables)) {
       Credentials credentials = ServiceAccountCredentials.fromStream(inputStream);
 
       BetaAnalyticsDataSettings settings =
@@ -482,28 +484,28 @@ public class GoogleAnalyticsDialog extends BaseTransformDialog {
 
       try (BetaAnalyticsDataClient analyticsData = BetaAnalyticsDataClient.create(settings)) {
         List<Dimension> dimensionList = new ArrayList<>();
-        String dimensionString = wQuDimensions.getText();
+        String dimensionString = variables.resolve(wQuDimensions.getText());
         for (String dimension : dimensionString.split(",")) {
           dimensionList.add(Dimension.newBuilder().setName(dimension).build());
         }
         List<Metric> metricList = new ArrayList<>();
-        String metricsString = wQuMetrics.getText();
+        String metricsString = variables.resolve(wQuMetrics.getText());
         for (String metric : metricsString.split(",")) {
           metricList.add(Metric.newBuilder().setName(metric).build());
         }
         RunReportRequest request =
             RunReportRequest.newBuilder()
-                .setProperty("properties/" + wGaPropertyId.getText())
+                .setProperty("properties/" + variables.resolve(wGaPropertyId.getText()))
                 .addAllDimensions(dimensionList)
                 .addAllMetrics(metricList)
                 .addDateRanges(
                     DateRange.newBuilder()
-                        .setStartDate(wQuStartDate.getText())
-                        .setEndDate(wQuEndDate.getText()))
+                        .setStartDate(variables.resolve(wQuStartDate.getText()))
+                        .setEndDate(variables.resolve(wQuEndDate.getText())))
                 .build();
         return analyticsData.runReport(request);
       }
-    } catch (IOException e) {
+    } catch (IOException | HopFileException e) {
       new ErrorDialog(
           shell,
           "Error creating connection",
