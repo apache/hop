@@ -36,6 +36,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import org.apache.commons.io.FileUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
@@ -123,6 +125,33 @@ class CachingFileExecutionInfoLocationTest {
       assertTrue(
           Files.exists(targetDir.resolve(parentId + ".json")),
           "cache entry should be written under file:// root via VFS");
+    } finally {
+      location.close();
+    }
+  }
+
+  /** As when a list or a tool reads an execution that runs, which is saved every few seconds. */
+  @Test
+  void anExecutionIsThereWhileItIsSaved() throws Exception {
+    CachingFileExecutionInfoLocation location = open(tempDir.resolve("saved").toString());
+    try {
+      location.registerExecution(execution("run", null));
+      CacheEntry entry = location.loadCacheEntry("run");
+      CompletableFuture<Void> saved =
+          CompletableFuture.runAsync(
+              () -> {
+                try {
+                  for (int i = 0; i < 300; i++) {
+                    entry.writeToDisk(location.getRootFolder());
+                  }
+                } catch (HopException e) {
+                  throw new CompletionException(e);
+                }
+              });
+      while (!saved.isDone()) {
+        assertNotNull(location.loadCacheEntry("run"));
+      }
+      saved.get();
     } finally {
       location.close();
     }

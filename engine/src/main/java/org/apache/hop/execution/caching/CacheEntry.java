@@ -182,15 +182,12 @@ public class CacheEntry {
     } catch (Exception e) {
       throw new HopException("Error writing cache entry to file '" + targetFilename + "'", e);
     }
-    // Now delete the old file and rename the new one.
+    // Now put it in the place of the old file, which others can be reading.
     //
     try {
-      FileObject targetFileObject = HopVfs.getFileObject(targetFilename, variables);
-      if (targetFileObject.exists()) {
-        targetFileObject.delete();
-      }
-      FileObject fileObject = HopVfs.getFileObject(filename, variables);
-      HopVfs.moveFile(fileObject, targetFileObject);
+      HopVfs.replaceFile(
+          HopVfs.getFileObject(filename, variables),
+          HopVfs.getFileObject(targetFilename, variables));
     } catch (Exception e) {
       throw new HopException(
           "Error renaming execution information to file '" + targetFilename + "'", e);
