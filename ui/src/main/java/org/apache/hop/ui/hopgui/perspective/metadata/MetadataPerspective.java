@@ -1633,9 +1633,9 @@ public class MetadataPerspective implements IHopPerspective, TabClosable, IMetad
    * For each file path in {@code filePaths}, if an open pipeline/workflow tab has unsaved changes,
    * shows "save before refactoring?" dialog. Saves on Yes, discards on No, aborts on Cancel.
    */
-  private boolean saveChangedFileHandlersForRefs(Set<String> filePaths) {
+  public boolean saveChangedFileHandlersForRefs(Set<String> filePaths) {
     List<IHopFileTypeHandler> changed =
-        HopGui.getExplorerPerspective().getChangedHandlersForFilenames(filePaths);
+        ExplorerPerspective.getInstance().getChangedHandlersForFilenames(filePaths);
     for (IHopFileTypeHandler handler : changed) {
       if (!promptSaveFileHandlerBeforeRefactoring(handler)) {
         return false;
@@ -1646,9 +1646,10 @@ public class MetadataPerspective implements IHopPerspective, TabClosable, IMetad
 
   /**
    * Shows "Do you want to save '{filename}' before refactoring?" for the given file handler. Saves
-   * on Yes, discards on No, returns {@code false} (abort) on Cancel.
+   * on Yes, discards on No, returns {@code false} (abort) on Cancel, or when the save is called
+   * off.
    */
-  private boolean promptSaveFileHandlerBeforeRefactoring(IHopFileTypeHandler handler) {
+  boolean promptSaveFileHandlerBeforeRefactoring(IHopFileTypeHandler handler) {
     String filename = Const.NVL(handler.getFilename(), handler.toString());
     MessageBox dialog =
         new MessageBox(getShell(), SWT.ICON_QUESTION | SWT.YES | SWT.NO | SWT.CANCEL);
@@ -1665,6 +1666,7 @@ public class MetadataPerspective implements IHopPerspective, TabClosable, IMetad
         new ErrorDialog(getShell(), ERROR, "Error saving file before refactoring", e);
         return false;
       }
+      return !handler.hasChanged();
     }
     return (answer & SWT.CANCEL) == 0;
   }

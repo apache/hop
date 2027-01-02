@@ -1987,7 +1987,7 @@ public class ExplorerPerspective implements IHopPerspective, TabClosable, IFileD
    * Finds references to the given paths in other pipeline/workflow files (under PROJECT_HOME), asks
    * the user to update them, then replaces and reloads open tabs.
    */
-  private void updateReferencesToMovedOrRenamedFile(List<String> oldPaths, List<String> newPaths) {
+  void updateReferencesToMovedOrRenamedFile(List<String> oldPaths, List<String> newPaths) {
     if (oldPaths == null || newPaths == null || oldPaths.size() != newPaths.size()) {
       return;
     }
@@ -2038,10 +2038,11 @@ public class ExplorerPerspective implements IHopPerspective, TabClosable, IFileD
         return;
       }
 
-      // Before showing the "update?" dialog, prompt to save any open metadata tabs that would be
-      // affected — so the close/reopen afterwards starts from a clean saved state.
+      // Before showing the "update?" dialog, prompt to save any open tabs that would be affected —
+      // so the reload afterwards starts from a clean saved state.
       MetadataPerspective metadataPerspective = MetadataPerspective.getInstance();
-      if (!metadataPerspective.saveChangedEditorsForRefs(allMetadataRefs)) {
+      if (!metadataPerspective.saveChangedFileHandlersForRefs(allFilePaths)
+          || !metadataPerspective.saveChangedEditorsForRefs(allMetadataRefs)) {
         return; // user cancelled
       }
 

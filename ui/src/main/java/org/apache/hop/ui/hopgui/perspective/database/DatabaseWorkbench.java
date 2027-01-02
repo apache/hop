@@ -1499,6 +1499,10 @@ public class DatabaseWorkbench extends Composite implements TabClosable {
       tab = openSqlTab(meta, null, snapshot.filename, null, false);
     } else if (!Utils.isEmpty(snapshot.filename)) {
       tab = openSqlTab(meta, null, snapshot.filename, snapshot.sql, true);
+      if (snapshot.fileHash != null) {
+        // Something else may have changed the file since
+        tab.getFileGuard().setHash(snapshot.fileHash);
+      }
     } else {
       tab = openSqlTab(meta, Const.NVL(snapshot.sql, ""), null, Const.NVL(snapshot.sql, ""), false);
       if (!Utils.isEmpty(snapshot.name)) {

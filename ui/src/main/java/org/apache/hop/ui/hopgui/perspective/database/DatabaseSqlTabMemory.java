@@ -31,6 +31,7 @@ import org.apache.hop.history.AuditStateMap;
 import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.gui.HopNamespace;
 import org.apache.hop.ui.hopgui.HopGui;
+import org.apache.hop.ui.hopgui.file.shared.FileChangeGuard;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 
@@ -52,6 +53,7 @@ final class DatabaseSqlTabMemory {
   static final String PROP_SQL = "sql";
   static final String PROP_DIRTY = "dirty";
   static final String PROP_NAME = "name";
+  static final String PROP_FILE_HASH = "fileHash";
   static final String PROP_INDEX = "index";
 
   static final int MAX_SQL_CHARS = 512_000;
@@ -331,12 +333,22 @@ final class DatabaseSqlTabMemory {
     final boolean dirty;
     final String name;
 
-    Snapshot(String connection, String filename, String sql, boolean dirty, String name) {
+    /** The hash of the file as the buffer had it, see {@link FileChangeGuard#getHash()}. */
+    final String fileHash;
+
+    Snapshot(
+        String connection,
+        String filename,
+        String sql,
+        boolean dirty,
+        String name,
+        String fileHash) {
       this.connection = Const.NVL(connection, "");
       this.filename = Const.NVL(filename, "");
       this.sql = sql;
       this.dirty = dirty;
       this.name = Const.NVL(name, "");
+      this.fileHash = fileHash;
     }
 
     Map<String, Object> toStateMap() {
@@ -347,6 +359,9 @@ final class DatabaseSqlTabMemory {
       map.put(PROP_NAME, name);
       if (sql != null) {
         map.put(PROP_SQL, sql.length() > MAX_SQL_CHARS ? sql.substring(0, MAX_SQL_CHARS) : sql);
+      }
+      if (fileHash != null) {
+        map.put(PROP_FILE_HASH, fileHash);
       }
       return map;
     }
@@ -367,7 +382,8 @@ final class DatabaseSqlTabMemory {
           string(map.get(PROP_FILENAME)),
           string(map.get(PROP_SQL)),
           dirty,
-          string(map.get(PROP_NAME)));
+          string(map.get(PROP_NAME)),
+          map.get(PROP_FILE_HASH) instanceof String fileHash ? fileHash : null);
     }
 
     private static String string(Object value) {
@@ -379,7 +395,12 @@ final class DatabaseSqlTabMemory {
     boolean persistBuffer = Utils.isEmpty(tab.getFilename()) || tab.hasChanged();
     String sql = persistBuffer ? tab.getSqlText() : null;
     return new Snapshot(
-        tab.getDatabaseMeta().getName(), tab.getFilename(), sql, tab.hasChanged(), tab.getName());
+        tab.getDatabaseMeta().getName(),
+        tab.getFilename(),
+        sql,
+        tab.hasChanged(),
+        tab.getName(),
+        tab.getFileGuard().getHash());
   }
 
   /**
