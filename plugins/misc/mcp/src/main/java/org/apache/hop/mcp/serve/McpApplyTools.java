@@ -166,7 +166,7 @@ public final class McpApplyTools {
       throw new IllegalArgumentException(
           notApplied(id)
               + "it writes "
-              + McpRedactor.REDACTED
+              + McpRedactor.PLACEHOLDERS
               + " in place of a secret. Propose the change again. "
               + McpProposeTools.KEEP_SECRETS);
     }
@@ -216,7 +216,7 @@ public final class McpApplyTools {
       throw new IllegalArgumentException(
           notApplied(proposal.id())
               + "it writes "
-              + McpRedactor.REDACTED
+              + McpRedactor.PLACEHOLDERS
               + " in place of a secret. Propose "
               + (proposal.metadataType() == null ? "the change" : "the object")
               + " again.");

@@ -1,0 +1,318 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *       http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
+import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopXmlException;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.mcp.serve.McpProposeTools.ProjectFile;
+import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.workflow.action.ActionMeta;
+import org.w3c.dom.Node;
+
+/**
+ * The propose tools that serve the text of the project: search_files finds where a text is used,
+ * such as a column or a URL, and get_file returns a file.
+ *
+ * <p>They serve pipelines and workflows, and the scripts and documentation next to them. Not the
+ * metadata and configuration of the project, as any field of those can hold a secret, and not its
+ * data. As the other propose tools do, they serve settings, such as SQL: the read tools never do.
+ */
+final class McpTextTools {
+  static final String SEARCH_FILES = "search_files";
+  static final String GET_FILE = "get_file";
+
+  static final int DEFAULT_MATCHES = 50;
+  static final int MAX_MATCHES = 200;
+  static final int DEFAULT_LINES = 1_000;
+  static final int MAX_LINES = 5_000;
+
+  /** How long a search goes on: the files can be on a slow disk, or in the cloud. */
+  private static final Duration MAX_TIME = Duration.ofSeconds(30);
+
+  private static final int MAX_NOT_SEARCHED = 50;
+  private static final int MAX_MATCH_CHARACTERS = 300;
+  private static final int CHARACTERS_BEFORE_MATCH = 100;
+  private static final int MAX_CHARACTERS = 200_000;
+
+  /** What a text that is cut has in place of the rest. */
+  private static final String CUT = "…";
+
+  private static final String TEXT = "text";
+  private static final String PATH = "path";
+  private static final String LIMIT = "limit";
+  private static final String OFFSET = "offset";
+  private static final String MORE = "more";
+
+  private final McpTextFiles files;
+  private final IVariables variables;
+  private final McpRedactor redactor;
+  private final Duration maxTime;
+
+  /**
+   * @param projectHome the home folder of the active project
+   * @param excludedFiles the files, relative to the project home, that aren't served; null for none
+   * @param variables the variables of the active project
+   * @param redactor what keeps secrets out
+   */
+  McpTextTools(
+      String projectHome, Pattern excludedFiles, IVariables variables, McpRedactor redactor) {
+    this(projectHome, excludedFiles, variables, redactor, MAX_TIME);
+  }
+
+  McpTextTools(
+      String projectHome,
+      Pattern excludedFiles,
+      IVariables variables,
+      McpRedactor redactor,
+      Duration maxTime) {
+    this.files = new McpTextFiles(projectHome, excludedFiles, variables);
+    this.variables = variables;
+    this.redactor = redactor;
+    this.maxTime = maxTime;
+  }
+
+  /** The tools. */
+  List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
+    String scripts = McpTextFiles.scripts();
+    return List.of(
+        McpTools.projectSpecification(
+            jsonMapper,
+            SEARCH_FILES,
+            "Find where the active Hop project uses a text, ignoring case: a column, a table, a"
+                + " URL, a piece of SQL. Searches the settings of its pipelines and workflows as"
+                + " they are now, and its scripts and documentation ("
+                + scripts
+                + "). Returns the path of each match with the line it is in: in a pipeline or"
+                + " workflow the transform or action (part) and the property that has it, in"
+                + " another file the number of the line. It doesn't search metadata, data and"
+                + " configuration files, or what is redacted. 'more' is true when there are more"
+                + " matches than the limit: a path narrows it down. 'notSearched' has the files and"
+                + " folders that can't be read, links it doesn't follow, and what it had no time"
+                + " for.",
+            """
+            {"type": "object",
+             "properties": {
+               "text": {"type": "string", "minLength": 1, "description": "A part of one line"},
+               "path": {"type": "string",
+                 "description": "Only this file or folder, relative to the project home, such as load"},
+               "limit": {"type": "integer", "minimum": 1, "maximum": %d,
+                 "description": "The most matches to return, %d by default"}},
+             "required": ["text"]}
+            """
+                .formatted(MAX_MATCHES, DEFAULT_MATCHES),
+            McpTools.READ_ONLY,
+            null,
+            redactor,
+            this::searchFiles),
+        McpTools.projectSpecification(
+            jsonMapper,
+            GET_FILE,
+            "Get the text of a file of the active Hop project as it is now: a pipeline or workflow"
+                + " as a whole, as XML, or a script or documentation ("
+                + scripts
+                + "). Returns the lines from the offset on, how many the file has (total) and how"
+                + " many are returned (lines). A secret shows as [redacted] in a pipeline or"
+                + " workflow, and as asterisks in another file. get_transform and get_action return"
+                + " one part of a pipeline or workflow.",
+            """
+            {"type": "object",
+             "properties": {
+               "path": {"type": "string",
+                 "description": "The file, relative to the project home, such as sql/orders.sql"},
+               "offset": {"type": "integer", "minimum": 0,
+                 "description": "Skip this many lines, none by default"},
+               "limit": {"type": "integer", "minimum": 1, "maximum": %d,
+                 "description": "The most lines to return, %d by default"}},
+             "required": ["path"]}
+            """
+                .formatted(MAX_LINES, DEFAULT_LINES),
+            McpTools.READ_ONLY,
+            null,
+            redactor,
+            this::getFile));
+  }
+
+  /**
+   * A line of text and where it is.
+   *
+   * @param part the transform or action that has it, or null
+   * @param property its property in a pipeline or workflow, or null
+   * @param number the number of the line in another file, or 0
+   */
+  private record Line(String part, String property, int number, String text) {}
+
+  Map<String, Object> searchFiles(Map<String, Object> arguments) throws HopException {
+    String text = McpTools.text(arguments, TEXT);
+    if (StringUtils.containsAny(text, '\n', '\r')) {
+      throw new IllegalArgumentException("'" + TEXT + "' has to be a part of one line");
+    }
+    int limit = Math.clamp(McpTools.integer(arguments, LIMIT, DEFAULT_MATCHES), 1, MAX_MATCHES);
+    long end = System.nanoTime() + maxTime.toNanos();
+    Set<String> secrets = redactor.secretValues(variables);
+
+    McpTextFiles.Found found =
+        files.find(StringUtils.trimToNull(Objects.toString(arguments.get(PATH), null)));
+    List<Map<String, Object>> matches = new ArrayList<>();
+    List<String> notSearched = new ArrayList<>(found.skipped());
+    Iterator<ProjectFile> left = found.files().iterator();
+    while (left.hasNext() && matches.size() <= limit && System.nanoTime() - end < 0) {
+      ProjectFile file = left.next();
+      try {
+        lines(file, secrets).stream()
+            .filter(line -> Strings.CI.contains(line.text(), text))
+            .limit(limit + 1L - matches.size())
+            .forEach(line -> matches.add(match(file, line, text)));
+      } catch (HopException e) {
+        notSearched.add(file.path());
+      }
+    }
+    if (matches.size() <= limit) {
+      left.forEachRemaining(file -> notSearched.add(file.path()));
+    }
+
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("matches", matches.stream().limit(limit).toList());
+    if (matches.size() > limit) {
+      result.put(MORE, true);
+    }
+    if (!notSearched.isEmpty()) {
+      result.put("notSearched", notSearched.stream().sorted().limit(MAX_NOT_SEARCHED).toList());
+      if (notSearched.size() > MAX_NOT_SEARCHED) {
+        result.put("notSearchedTotal", notSearched.size());
+      }
+    }
+    return result;
+  }
+
+  private static Map<String, Object> match(ProjectFile file, Line line, String text) {
+    Map<String, Object> match = new LinkedHashMap<>();
+    match.put(PATH, file.path());
+    if (line.part() != null) {
+      match.put("part", line.part());
+    }
+    if (line.property() != null) {
+      match.put("property", line.property());
+    } else {
+      match.put("line", line.number());
+    }
+    String shown = line.text().strip();
+    int from = Math.max(0, Strings.CI.indexOf(shown, text) - CHARACTERS_BEFORE_MATCH);
+    match.put(TEXT, StringUtils.abbreviate(shown, CUT, from, MAX_MATCH_CHARACTERS));
+    return match;
+  }
+
+  Map<String, Object> getFile(Map<String, Object> arguments) throws HopException {
+    ProjectFile file = files.get(McpTools.text(arguments, PATH));
+    int offset = Math.max(0, McpTools.integer(arguments, OFFSET, 0));
+    int limit = Math.clamp(McpTools.integer(arguments, LIMIT, DEFAULT_LINES), 1, MAX_LINES);
+
+    // What replaces a secret in a pipeline or workflow is refused when a change would write it
+    String text =
+        McpTextFiles.isDefinition(file.path())
+            ? redactor.redactXml(files.read(file))
+            : redactor.redactLog(files.read(file), redactor.secretValues(variables));
+    List<String> lines = text.lines().toList();
+    List<String> served = new ArrayList<>();
+    int characters = 0;
+    for (String line : lines.stream().skip(offset).limit(limit).toList()) {
+      characters += line.length() + 1;
+      if (characters > MAX_CHARACTERS && !served.isEmpty()) {
+        break;
+      }
+      served.add(StringUtils.abbreviate(line, CUT, MAX_CHARACTERS));
+    }
+
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put(PATH, file.path());
+    result.put("total", lines.size());
+    result.put(OFFSET, offset);
+    result.put("lines", served.size());
+    result.put(TEXT, String.join("\n", served));
+    return result;
+  }
+
+  /** The lines of a file, without secrets: a search can't tell what one is. */
+  private List<Line> lines(ProjectFile file, Set<String> secrets) throws HopException {
+    String text = files.read(file);
+    List<Line> lines = new ArrayList<>();
+    if (McpTextFiles.isDefinition(file.path())) {
+      try {
+        addValues(XmlHandler.loadXmlString(text).getDocumentElement(), null, null, secrets, lines);
+        return lines;
+      } catch (HopXmlException e) {
+        // Searched as any other text, as somebody may be looking for what is wrong with it
+      }
+    }
+    redactor
+        .redactLog(text, secrets)
+        .lines()
+        .forEach(line -> lines.add(new Line(null, null, lines.size() + 1, line)));
+    return lines;
+  }
+
+  /** The values of an element, or of the elements below it. */
+  private void addValues(
+      Node element, String part, String property, Set<String> secrets, List<Line> lines) {
+    boolean isValue = true;
+    for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
+      if (child.getNodeType() == Node.ELEMENT_NODE) {
+        isValue = false;
+        String name = child.getNodeName();
+        String childPart = part == null ? partOf(child) : null;
+        if (childPart == null) {
+          addValues(child, part, property == null ? name : property + "." + name, secrets, lines);
+        } else {
+          addValues(child, childPart, null, secrets, lines);
+        }
+      }
+    }
+    if (isValue && property != null && !redactor.matches(element.getNodeName())) {
+      redactor
+          .redactLog(element.getTextContent(), secrets)
+          .lines()
+          .forEach(line -> lines.add(new Line(part, property, 0, line)));
+    }
+  }
+
+  /** The transform or action that an element holds, as validate_file names it, or null. */
+  private static String partOf(Node element) {
+    String type = element.getNodeName();
+    if (!type.equals(TransformMeta.XML_TAG) && !type.equals(ActionMeta.XML_TAG)) {
+      return null;
+    }
+    String name = XmlHandler.getTagValue(element, "name");
+    return name == null
+        ? null
+        : type + " '" + name + "' (" + XmlHandler.getTagValue(element, "type") + ")";
+  }
+}

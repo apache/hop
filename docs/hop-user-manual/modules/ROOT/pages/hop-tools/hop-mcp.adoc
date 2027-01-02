@@ -215,6 +215,8 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`compare_files`|Compares two pipelines, or two workflows, of the project as they are now. See <<_comparing_two_files>>.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
+|Propose tools|`search_files`|Finds where the project uses a text, such as a column or a URL. See <<_finding_a_text_in_the_project>>.
+|Propose tools|`get_file`|Returns a pipeline or workflow as a whole, or a script or documentation of the project.
 |Propose tools|`get_execution_log`|Returns the log of an execution, and its failure with the message. See <<_the_log_of_an_execution>>.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
@@ -600,6 +602,40 @@ A setting that is empty in one file and left out of the other doesn't count eith
 All diffs together have up to 50,000 characters: `settings` is cut off there, and a transform or action whose diff doesn't fit comes without it.
 A `note` says so, and `name` compares that one by itself.
 
+=== Finding a text in the project
+
+The harvest keeps no settings, so `search_nodes` can't tell where a column is used, or a URL.
+`search_files` looks for a `text` in the files themselves, ignoring case:
+
+[source,json]
+----
+{
+  "matches": [
+    {
+      "path": "subject/load-orders.hpl",
+      "part": "transform 'Read orders' (TableInput)",
+      "property": "sql",
+      "text": "SELECT order_id, customer_id"
+    },
+    {
+      "path": "sql/report.sql",
+      "line": 12,
+      "text": "GROUP BY customer_id"
+    }
+  ]
+}
+----
+
+A match is a line of a setting of a pipeline or workflow, with the transform or action that has it, or a line of a script or documentation: a file that ends in `.sql`, `.sh`, `.bat`, `.ps1`, `.py`, `.js`, `.md` or `.adoc`.
+A `path` limits the search to a file or folder, and `limit` is the most matches it returns, 50 by default.
+A search takes 30 seconds at most.
+`notSearched` tells what it left out: the files it had no time for, files and folders that can't be read, and links to a folder.
+
+`get_file` returns one of those files, or a pipeline or workflow as a whole, a thousand lines at a time by default.
+
+Neither serves the metadata, configuration and data files of the project, hidden files, or *Excluded files*, and neither follows a link out of the project.
+Secrets are masked before the search, see <<_redaction>>: a search for one finds nothing.
+
 === New metadata objects
 
 `propose_metadata_object` proposes a new metadata object, of any type the Hop installation has, from JSON as `get_metadata_schema` describes it, for example:
@@ -669,12 +705,14 @@ Proposals, `get_transform`, `get_action` and `compare_files` do serve the other 
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
 * What the server shows in place of a secret is never written back over it.
-Edits that hold `[redacted]`, `[redacted, changed]` or other text that starts with `[redacted`, in any case, are refused before they are read.
+Edits that hold `[redacted]`, `[redacted, changed]` or other text that starts with `[redacted`, in any case, or the eight asterisks of a log, a script or a search, are refused before they are read.
 A proposal that would still put more of them in the file than it holds now, in encoded passwords too, is refused, and `apply_proposal` makes the same check.
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 `replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.
-* In a log and the message of a failure, Hop masks credentials with asterisks, as it does in its own messages: the login in a URL, the value of a `name=value` or JSON pair whose name says it is a credential, and the value of each variable of the project whose name does or matches a pattern, when it is at least 4 characters long.
+* In a log, the message of a failure, a script and what a search looks through, Hop masks credentials with asterisks, as it does in its own messages: the login in a URL, a private key, and the value of each variable of the project whose name says it is a credential or matches a pattern, when it is at least 4 characters long.
+So is what comes after such a name: a text in quotes, as in `password = "..."` or `"password": "..."`, and a word, as in `PASSWORD=...` or `--password ...`.
+A secret without its name, as after `IDENTIFIED BY` in SQL, is served.
 Passwords encoded by Hop and the text of XML elements are redacted as above.
 * The checks of `validate_file` and of proposals run without the variables whose names match a pattern, and without variable resolvers such as `#{vault:db:password}`.
 A connection named `${DB_PASSWORD}` stays `${DB_PASSWORD}` in a finding: the checks skip a name they can't resolve, rather than report it as missing.
@@ -688,7 +726,7 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 What each scope gives:
 
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, this user manual, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
-* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
+* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals, what `search_files` finds and the XML of `get_transform`, `get_action` and `get_file`, the scripts and documentation of the project, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
 The files of the project are named by a path relative to the project home.

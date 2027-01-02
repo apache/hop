@@ -28,10 +28,12 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
+import org.apache.hop.core.util.CredentialRedactor;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
@@ -68,12 +70,23 @@ public final class McpRedactor {
   /** How every text this server shows in place of a value starts. */
   public static final String PLACEHOLDER_START = "[redacted";
 
+  /** What this server shows in place of a secret, for a message that refuses it. */
+  static final String PLACEHOLDERS =
+      REDACTED + ", " + REDACTED_CHANGED + " or " + CredentialRedactor.MASK;
+
+  /**
+   * What a log or a script shows in place of a secret, and not the asterisks of a comment: more of
+   * them, or with the slash it starts or ends with.
+   */
+  private static final Pattern MASK =
+      Pattern.compile("(?<!\\*|^/|[\\s>]/)\\*{8}(?!\\*|/[\\s<]|/$)");
+
   /** Encodes the same password to the same text, so that two encoded passwords can be compared. */
   private static final HopTwoWayPasswordEncoder COMPARABLE_ENCODER = new HopTwoWayPasswordEncoder();
 
-  /** An element with text and no child elements, on one line: name, attributes, text. */
+  /** An element with text and no child elements: name, attributes, text. */
   private static final Pattern ELEMENT =
-      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^<>]*)?>([^<\\r\\n]+)</\\1>");
+      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^<>]*)?>([^<]++)</\\1>");
 
   /** A key with a text value, on one line of pretty-printed JSON: key, value. */
   private static final Pattern JSON_TEXT =
@@ -85,6 +98,9 @@ public final class McpRedactor {
    */
   private static final Pattern ONLY_VARIABLES =
       Pattern.compile("(?:\\$\\{[^{}]+}|%%[^%]+%%|#\\{(?:[^{}]|\\$\\{[^{}]+})+})+");
+
+  private final McpNamedSecrets namedSecrets =
+      new McpNamedSecrets(name -> matches(name) || CredentialRedactor.isSensitiveName(name));
 
   private final List<Pattern> patterns;
   private final Pattern encodedPassword;
@@ -139,7 +155,7 @@ public final class McpRedactor {
     StringBuilder redacted = new StringBuilder();
     while (matcher.find()) {
       String replacement =
-          matches(matcher.group(1))
+          matches(matcher.group(1)) && !matcher.group(3).isBlank()
               ? matcher.group().substring(0, matcher.start(3) - matcher.start())
                   + REDACTED
                   + "</"
@@ -249,10 +265,11 @@ public final class McpRedactor {
 
   /**
    * Whether a text holds what this server shows in place of a value: {@link #REDACTED}, {@link
-   * #REDACTED_CHANGED}, in any case.
+   * #REDACTED_CHANGED}, in any case, or the asterisks of a log or a script.
    */
   public static boolean holdsPlaceholder(String text) {
-    return StringUtils.containsIgnoreCase(text, PLACEHOLDER_START);
+    return StringUtils.containsIgnoreCase(text, PLACEHOLDER_START)
+        || (text != null && MASK.matcher(text).find());
   }
 
   /**
@@ -268,7 +285,8 @@ public final class McpRedactor {
                 m ->
                     Matcher.quoteReplacement(
                         StringUtils.defaultIfEmpty(decode(m.group()), m.group())));
-    return StringUtils.countMatches(decoded.toLowerCase(Locale.ROOT), PLACEHOLDER_START);
+    return StringUtils.countMatches(decoded.toLowerCase(Locale.ROOT), PLACEHOLDER_START)
+        + (int) MASK.matcher(decoded).results().count();
   }
 
   /**
@@ -442,5 +460,33 @@ public final class McpRedactor {
       alternatives.add(Pattern.quote(prefix));
     }
     return Pattern.compile("(?:" + String.join("|", alternatives) + ")[0-9A-Za-z+/=]+");
+  }
+
+  /**
+   * The values that no log or message may show: those of the variables whose names say they are
+   * credentials, and of the others whose names match a redact pattern, except for flags such as
+   * {@code true}.
+   */
+  Set<String> secretValues(IVariables variables) {
+    Set<String> secrets = CredentialRedactor.secretValuesOf(variables);
+    for (String name : variables.getVariableNames()) {
+      String value = variables.getVariable(name);
+      if (value != null
+          && matches(name)
+          && !CredentialRedactor.isSensitiveName(name)
+          && BooleanUtils.toBooleanObject(value) == null) {
+        secrets.add(value);
+      }
+    }
+    return secrets;
+  }
+
+  /**
+   * A log, a script or a setting without credentials.
+   *
+   * @param secrets values it may not show, see {@link #secretValues}
+   */
+  String redactLog(String text, Set<String> secrets) {
+    return redactXml(namedSecrets.redact(CredentialRedactor.redact(text, secrets)));
   }
 }

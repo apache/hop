@@ -60,10 +60,13 @@ class CredentialRedactorTest {
         "client_secret",
         "password",
         "passwd",
+        "KEY_PASSPHRASE",
         "X-Amz-Signature",
         "X-Amz-Credential",
         "sig",
         "Ocp-Apim-Subscription-Key",
+        "AccountKey",
+        "fs.azure.account.key.hop.dfs.core.windows.net",
         "JSESSIONID"
       })
   void credentialNames(String name) {

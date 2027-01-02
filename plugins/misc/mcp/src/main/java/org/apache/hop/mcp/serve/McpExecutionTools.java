@@ -30,7 +30,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileSystemException;
@@ -41,7 +40,6 @@ import org.apache.hop.core.failure.FailureCause;
 import org.apache.hop.core.failure.FailureClassifier;
 import org.apache.hop.core.failure.FailureComponent;
 import org.apache.hop.core.logging.LogChannel;
-import org.apache.hop.core.util.CredentialRedactor;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.DefaultExecutionSelector;
@@ -395,15 +393,15 @@ public final class McpExecutionTools {
           Map<String, Object> result = new LinkedHashMap<>();
           result.put(LOCATION, locationName);
           result.putAll(summary(execution, state));
-          Set<String> secrets = secretValues();
+          Set<String> secrets = redactor.secretValues(variables);
           if (state != null && state.getFailure() != null) {
             ExecutionFailure origin = origin(state.getFailure());
             Map<String, Object> failure = failure(origin);
-            putText(failure, "message", redactLog(messageOf(origin), secrets));
+            putText(failure, "message", redactor.redactLog(messageOf(origin), secrets));
             result.put(FAILURE, failure);
           }
           // Redacted as a whole: a secret can be on more than one line
-          putLines(result, redactLog(log, secrets).lines().toList(), offset, limit);
+          putLines(result, redactor.redactLog(log, secrets).lines().toList(), offset, limit);
           if (log.length() >= READ_LOG_CHARACTERS) {
             result.put(
                 NOTE,
@@ -812,28 +810,6 @@ public final class McpExecutionTools {
     result.put(OFFSET, last ? to - served.size() : from);
     result.put("lines", served.size());
     result.put("log", String.join("\n", last ? served.reversed() : served));
-  }
-
-  /**
-   * The values that no log may show: those of the variables whose names say they are credentials,
-   * and of the others whose names match a redact pattern, except for flags such as {@code true}.
-   */
-  private Set<String> secretValues() {
-    Set<String> secrets = CredentialRedactor.secretValuesOf(variables);
-    for (String name : variables.getVariableNames()) {
-      String value = variables.getVariable(name);
-      if (value != null
-          && redactor.matches(name)
-          && !CredentialRedactor.isSensitiveName(name)
-          && BooleanUtils.toBooleanObject(value) == null) {
-        secrets.add(value);
-      }
-    }
-    return secrets;
-  }
-
-  private String redactLog(String text, Set<String> secrets) {
-    return redactor.redactXml(CredentialRedactor.redact(text, secrets));
   }
 
   private void putText(Map<String, Object> result, String key, String text) {

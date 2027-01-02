@@ -170,6 +170,10 @@ class McpRedactorTest {
           <sql>SELECT '%s'</sql>
           <multi>line one
         line two</multi>
+          <secretKey>first line
+        plain line</secretKey>
+          <tokens>
+          </tokens>
         </transform>
         """
             .formatted(encoded, encoded);
@@ -183,6 +187,8 @@ class McpRedactorTest {
     assertTrue(redacted.contains("<apiToken/>"), redacted);
     assertTrue(redacted.contains("<sql>SELECT '[redacted]'</sql>"), redacted);
     assertTrue(redacted.contains("<multi>line one\nline two</multi>"), redacted);
+    assertTrue(redacted.contains("<secretKey>[redacted]</secretKey>"), redacted);
+    assertTrue(redacted.contains("<tokens>\n  </tokens>"), redacted);
     assertFalse(redacted.contains("hunter2") || redacted.contains("plain"), redacted);
     assertNull(DEFAULT.redactXml(null));
   }
@@ -195,6 +201,8 @@ class McpRedactorTest {
     assertEquals(
         text + "<password type=\"x\">" + McpRedactor.REDACTED + "</password>",
         DEFAULT.redactXml(text + "<password type=\"x\">tiger</password>"));
+    String unfinished = "<password>" + "no end\n".repeat(100_000);
+    assertEquals(unfinished, DEFAULT.redactXml(unfinished));
   }
 
   @Test
@@ -208,6 +216,19 @@ class McpRedactorTest {
 
     assertEquals(2, DEFAULT.placeholders(xml));
     assertEquals(0, DEFAULT.placeholders("<sql>select 'redacted'</sql>"));
+  }
+
+  /** As a log and a script show it, which can be copied into a change just as well. */
+  @Test
+  void theAsterisksOfASecretCountAndThoseOfACommentDoNot() {
+    assertEquals(
+        3,
+        DEFAULT.placeholders(
+            "<url>https://********@host/********/x</url><password>********</password>"));
+    assertEquals(
+        0,
+        DEFAULT.placeholders(
+            "<sql>/********/\n/******** all orders\n ********/\nselect 1 -- *********</sql>"));
   }
 
   @Test
