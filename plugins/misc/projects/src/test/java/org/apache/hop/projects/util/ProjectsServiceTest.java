@@ -30,7 +30,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
+import org.apache.hop.core.config.DescribedVariablesConfigFile;
 import org.apache.hop.core.config.HopConfig;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
@@ -47,6 +49,7 @@ import org.junit.jupiter.api.Test;
 class ProjectsServiceTest {
 
   private static final String PROJECT = "projects-service-test";
+  private static final String PARENT = "projects-service-test-parent";
   private static final String ENVIRONMENT = "projects-service-test-dev";
 
   private final ProjectsService service = new ProjectsService();
@@ -134,6 +137,109 @@ class ProjectsServiceTest {
     assertEquals(2, projectVariables.size());
     assertEquals("3", find(projectVariables, "A").getValue());
     assertEquals("2", find(projectVariables, "B").getValue());
+  }
+
+  @Test
+  void aProjectSaysWhetherItIsReadOnly() throws Exception {
+    Path home = Files.createDirectories(tempRoot.resolve("project"));
+    service.addProject(PROJECT, home.toString(), variables);
+
+    assertFalse(service.isReadOnly(PROJECT));
+    ProjectsConfigSingleton.getConfig().findProjectConfig(PROJECT).setReadOnly(true);
+    assertTrue(service.isReadOnly(PROJECT));
+    assertFalse(service.isReadOnly("not-registered"));
+  }
+
+  @Test
+  void theFilesOfAnEnvironmentAreFoundWithTheVariablesOfItsProject() throws Exception {
+    Path home = Files.createDirectories(tempRoot.resolve("project"));
+    service.addProject(PROJECT, home.toString(), variables);
+    service.setProjectVariables(
+        PROJECT, List.of(new DescribedVariable("CONF", "${PROJECT_HOME}/conf", "")), variables);
+    DescribedVariablesConfigFile shared =
+        new DescribedVariablesConfigFile(home.resolve("shared.json").toString());
+    shared.setDescribedVariables(List.of(new DescribedVariable("STAGE", "dev", "")));
+    shared.saveToFile();
+    service.addEnvironment(
+        ENVIRONMENT,
+        PROJECT,
+        "",
+        List.of(
+            "${PROJECT_HOME}/shared.json",
+            "${CONF}/${STAGE}-${HOP_ENVIRONMENT_NAME}.json",
+            "${OTHER}/more.json"));
+
+    assertEquals(
+        List.of(
+            home + "/shared.json",
+            home + "/conf/dev-" + ENVIRONMENT + ".json",
+            "${OTHER}/more.json"),
+        service.resolveEnvironmentConfigFiles(ENVIRONMENT));
+    assertEquals(List.of(), service.resolveEnvironmentConfigFiles("not-registered"));
+  }
+
+  @Test
+  void aNewProjectInheritsFromTheStandardParentProject() throws Exception {
+    ProjectsConfig config = ProjectsConfigSingleton.getConfig();
+    String previous = config.getStandardParentProject();
+    config.setStandardParentProject(null);
+    try {
+      Path parent = Files.createDirectories(tempRoot.resolve("parent"));
+      service.addProject(PARENT, parent.toString(), variables);
+      assertNull(service.getParentProject(PARENT, variables));
+
+      config.setStandardParentProject(PARENT);
+      Path home = Files.createDirectories(tempRoot.resolve("project"));
+      service.addProject(PROJECT, home.toString(), variables);
+      assertEquals(PARENT, service.getParentProject(PROJECT, variables));
+    } finally {
+      config.setStandardParentProject(previous);
+      config.removeProjectConfig(PARENT);
+    }
+  }
+
+  @Test
+  void reloadReadsWhatAnotherProcessSaved() throws Exception {
+    HopConfig hopConfig = HopConfig.getInstance();
+    String previous = hopConfig.getConfigFilename();
+    Path file = tempRoot.resolve("hop-config.json");
+    Files.writeString(file, projectsConfig(PROJECT), StandardCharsets.UTF_8);
+    try {
+      hopConfig.setConfigFilename(file.toString());
+      HopConfig.setInMemoryMode(false);
+      service.reload();
+      assertEquals(List.of(PROJECT), service.listProjectNames());
+
+      Files.writeString(file, projectsConfig(PARENT), StandardCharsets.UTF_8);
+      assertEquals(List.of(PROJECT), service.listProjectNames());
+      service.reload();
+      assertEquals(List.of(PARENT), service.listProjectNames());
+
+      // A change after that keeps what the other process saved
+      Path home = Files.createDirectories(tempRoot.resolve("project"));
+      service.addProject(PROJECT, home.toString(), variables);
+      service.reload();
+      assertEquals(Set.of(PARENT, PROJECT), Set.copyOf(service.listProjectNames()));
+    } finally {
+      hopConfig.setConfigFilename(previous);
+      service.reload();
+      HopConfig.setInMemoryMode(true);
+    }
+  }
+
+  @Test
+  void reloadKeepsWhatIsOnlyInMemory() throws Exception {
+    Path home = Files.createDirectories(tempRoot.resolve("project"));
+    service.addProject(PROJECT, home.toString(), variables);
+    service.reload();
+    assertTrue(service.listProjectNames().contains(PROJECT));
+  }
+
+  private static String projectsConfig(String projectName) {
+    return "{\"projectsConfig\":{\"enabled\":true,\"projectConfigurations\":[{\"projectName\":\""
+        + projectName
+        + "\",\"projectHome\":\"/none\",\"configFilename\":\"project-config.json\"}],"
+        + "\"lifecycleEnvironments\":[],\"projectLifecycles\":[]}}";
   }
 
   @Test

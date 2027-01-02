@@ -44,10 +44,28 @@ public class ProjectsService implements IProjectsService {
   }
 
   @Override
+  public void reload() {
+    ProjectsConfigSingleton.reload();
+  }
+
+  @Override
   public String getProjectHome(String projectName, IVariables variables) {
     ProjectConfig projectConfig =
         ProjectsConfigSingleton.getConfig().findProjectConfig(projectName);
     return projectConfig == null ? null : variables.resolve(projectConfig.getProjectHome());
+  }
+
+  @Override
+  public String getParentProject(String projectName, IVariables variables) throws HopException {
+    return StringUtils.trimToNull(
+        variables.resolve(loadProject(projectName, variables).getParentProjectName()));
+  }
+
+  @Override
+  public boolean isReadOnly(String projectName) {
+    ProjectConfig projectConfig =
+        ProjectsConfigSingleton.getConfig().findProjectConfig(projectName);
+    return projectConfig != null && projectConfig.isReadOnly();
   }
 
   @Override
@@ -145,12 +163,16 @@ public class ProjectsService implements IProjectsService {
   }
 
   private Project loadProject(String projectName, IVariables variables) throws HopException {
+    return registered(projectName).loadProject(variables);
+  }
+
+  private static ProjectConfig registered(String projectName) throws HopException {
     ProjectConfig projectConfig =
         ProjectsConfigSingleton.getConfig().findProjectConfig(projectName);
     if (projectConfig == null) {
       throw new HopException("Project '" + projectName + "' is not registered");
     }
-    return projectConfig.loadProject(variables);
+    return projectConfig;
   }
 
   @Override
@@ -171,6 +193,26 @@ public class ProjectsService implements IProjectsService {
       return new ArrayList<>();
     }
     return new ArrayList<>(environment.getConfigurationFiles());
+  }
+
+  @Override
+  public List<String> resolveEnvironmentConfigFiles(String environmentName) throws HopException {
+    List<String> files = getEnvironmentConfigFiles(environmentName);
+    List<String> resolved = new ArrayList<>();
+    for (int i = 0; i < files.size(); i++) {
+      ProjectConfig projectConfig =
+          registered(
+              ProjectsConfigSingleton.getConfig()
+                  .findEnvironment(environmentName)
+                  .getProjectName());
+      // A path can use the variables of the project and those of the files before it
+      IVariables variables = Variables.getADefaultVariableSpace();
+      projectConfig
+          .loadProject(variables)
+          .modifyVariables(variables, projectConfig, files.subList(0, i), environmentName);
+      resolved.add(variables.resolve(files.get(i)));
+    }
+    return resolved;
   }
 
   @Override

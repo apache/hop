@@ -54,6 +54,12 @@ public final class McpAgentTools {
   /** The names of the tools this server serves itself, which no agent tool may take. */
   static final Set<String> RESERVED =
       Set.of(
+          McpManageTools.LIST_PROJECTS,
+          McpManageTools.CREATE_PROJECT,
+          McpManageTools.CREATE_ENVIRONMENT,
+          McpManageTools.SET_VARIABLES,
+          McpManageTools.LIST_PLUGINS,
+          McpManageTools.INSTALL_PLUGIN,
           McpReadTools.LIST_NODES,
           McpReadTools.GET_NODE,
           McpReadTools.SEARCH_NODES,

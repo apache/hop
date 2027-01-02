@@ -45,6 +45,7 @@ import java.util.regex.Pattern;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.execution.Execution;
@@ -129,6 +130,7 @@ class McpSecurityTest {
   private Map<McpScope, List<SyncToolSpecification>> tools;
   private String nodeId;
   private int proposed;
+  private int managed;
 
   @BeforeAll
   static void beforeAll() throws HopException {
@@ -191,6 +193,14 @@ class McpSecurityTest {
     tools.put(
         McpScope.APPLY,
         new McpApplyTools(proposeTools, LogChannel.GENERAL).specifications(server.getJsonMapper()));
+    McpTestHopServices hop = new McpTestHopServices(tempDir.resolve("projects"));
+    hop.project("sales", new DescribedVariable("DB_PASSWORD", SECRET, INJECTED));
+    hop.environment("sales-dev", "sales", new DescribedVariable("DB_PASSWORD", SECRET, INJECTED));
+    hop.offered.add(McpTestHopServices.plugin("org.apache.hop", "hop-tech-parquet", false));
+    tools.put(
+        McpScope.MANAGE,
+        new McpManageTools(hop, variables, metadataProvider, null, redactor, LogChannel.GENERAL)
+            .specifications(server.getJsonMapper()));
   }
 
   @AfterEach
@@ -317,6 +327,20 @@ class McpSecurityTest {
   /** A call that works for each tool of project text. */
   private Map<String, Map<String, Object>> callsOfEveryTool() throws Exception {
     Map<String, Map<String, Object>> calls = new LinkedHashMap<>();
+    managed++;
+    calls.put(McpManageTools.LIST_PROJECTS, Map.of());
+    calls.put(McpManageTools.CREATE_PROJECT, Map.of("name", "new " + managed));
+    calls.put(
+        McpManageTools.CREATE_ENVIRONMENT, Map.of("project", "sales", "name", "dev " + managed));
+    calls.put(
+        McpManageTools.SET_VARIABLES,
+        Map.of(
+            "environment",
+            "sales-dev",
+            "variables",
+            List.of(Map.of("name", "DB_PASSWORD", "description", "Of the user etl"))));
+    calls.put(McpManageTools.LIST_PLUGINS, Map.of());
+    calls.put(McpManageTools.INSTALL_PLUGIN, Map.of("plugin", "hop-tech-parquet"));
     calls.put(McpReadTools.LIST_NODES, Map.of("label", McpIds.LABEL_PIPELINE));
     calls.put(McpReadTools.GET_NODE, Map.of("id", nodeId));
     calls.put(McpReadTools.SEARCH_NODES, Map.of("text", "Ignore"));

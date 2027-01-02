@@ -36,9 +36,29 @@ public interface IProjectsService {
   List<String> listProjectNames();
 
   /**
+   * Read the projects and environments from hop-config.json again. Another Hop process, such as Hop
+   * GUI, may have saved some since this one started, and a change here would undo that. For a
+   * process that runs for a long time and changes little.
+   */
+  default void reload() throws HopException {}
+
+  /**
    * @return the resolved home folder of the project, or {@code null} when it is not registered
    */
   String getProjectHome(String projectName, IVariables variables) throws HopException;
+
+  /**
+   * @return the project whose variables and metadata this one inherits, or {@code null} when it has
+   *     no parent project
+   */
+  default String getParentProject(String projectName, IVariables variables) throws HopException {
+    return null;
+  }
+
+  /** Whether a project is read-only: Hop GUI never writes its configuration file. */
+  default boolean isReadOnly(String projectName) {
+    return false;
+  }
 
   /**
    * Register a project whose files are in {@code projectHome}, the way <i>Add project → In a
@@ -85,6 +105,17 @@ public interface IProjectsService {
    *     environment does not exist
    */
   List<String> getEnvironmentConfigFiles(String environmentName);
+
+  /**
+   * The configuration files of an environment as Hop finds them when it starts with that
+   * environment: with the variables of the project it belongs to, such as {@code ${PROJECT_HOME}},
+   * whichever project is in use.
+   *
+   * @return an empty list when the environment does not exist
+   */
+  default List<String> resolveEnvironmentConfigFiles(String environmentName) throws HopException {
+    return getEnvironmentConfigFiles(environmentName);
+  }
 
   /**
    * Register an environment for a project.

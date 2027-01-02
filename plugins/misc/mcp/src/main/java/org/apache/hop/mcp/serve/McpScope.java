@@ -33,7 +33,10 @@ public enum McpScope {
   PROPOSE("hop.propose"),
 
   /** Apply or reject the proposals of the propose scope: applying writes them to the project. */
-  APPLY("hop.apply");
+  APPLY("hop.apply"),
+
+  /** Change the Hop installation: create projects and environments, and install plugins. */
+  MANAGE("hop.manage");
 
   private final String tokenScope;
 

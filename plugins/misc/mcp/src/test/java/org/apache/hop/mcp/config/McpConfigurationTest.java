@@ -58,6 +58,7 @@ class McpConfigurationTest {
     assertTrue(configuration.isReadScope());
     assertFalse(configuration.isProposeScope());
     assertFalse(configuration.isApplyScope());
+    assertFalse(configuration.isManageScope());
     assertEquals(
         McpConfiguration.DEFAULT_PROPOSAL_EXPIRY_MINUTES, configuration.getProposalExpiryMinutes());
     assertEquals(McpConfiguration.DEFAULT_REDACT_PATTERNS, configuration.getRedactPatterns());
@@ -71,7 +72,8 @@ class McpConfigurationTest {
     McpConfiguration configuration =
         load(
             "{\"name\":\"n\",\"harvestingRuntime\":false,\"harvestingProject\":false,"
-                + "\"readScope\":false,\"proposeScope\":true,\"applyScope\":true,\"proposalExpiryMinutes\":\"5\","
+                + "\"readScope\":false,\"proposeScope\":true,\"applyScope\":true,\"manageScope\":true,"
+                + "\"proposalExpiryMinutes\":\"5\","
                 + "\"redactPatterns\":\"*KEY*\","
                 + "\"serveTransport\":\"STREAMABLE_HTTP\",\"httpHost\":\"0.0.0.0\","
                 + "\"httpPort\":\"9000\",\"resourceUrl\":\"https://hop.example.com/mcp\","
@@ -83,6 +85,7 @@ class McpConfigurationTest {
     assertFalse(configuration.isReadScope());
     assertTrue(configuration.isProposeScope());
     assertTrue(configuration.isApplyScope());
+    assertTrue(configuration.isManageScope());
     assertEquals("5", configuration.getProposalExpiryMinutes());
     assertEquals("*KEY*", configuration.getRedactPatterns());
     assertEquals(McpServeTransport.STREAMABLE_HTTP, configuration.getServeTransport());

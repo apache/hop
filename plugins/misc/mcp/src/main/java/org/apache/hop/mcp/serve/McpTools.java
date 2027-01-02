@@ -64,6 +64,18 @@ final class McpTools {
   static final ToolAnnotations WRITES_PROJECT =
       new ToolAnnotations(null, false, true, false, false, null);
 
+  /** Asks a server on the network and changes nothing. */
+  static final ToolAnnotations READS_NETWORK =
+      new ToolAnnotations(null, true, false, true, true, null);
+
+  /** Changes the Hop installation, not only the project. */
+  static final ToolAnnotations CHANGES_HOP =
+      new ToolAnnotations(null, false, true, false, false, null);
+
+  /** Changes the Hop installation with what it gets from the network. */
+  static final ToolAnnotations CHANGES_HOP_FROM_NETWORK =
+      new ToolAnnotations(null, false, true, true, true, null);
+
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final SecureRandom RANDOM = new SecureRandom();
 

@@ -38,4 +38,14 @@ public interface IPluginInstallService {
    * when Hop starts again.
    */
   void install(HopInstallSpec spec) throws HopException;
+
+  /**
+   * The plugins to choose from: the optional plugins of Hop, and those of the repositories that are
+   * set up to be browsed.
+   *
+   * @param filter a text to find in their id, name, category or description, or blank for all
+   */
+  default List<AvailablePlugin> findAvailable(String filter) throws HopException {
+    return List.of();
+  }
 }

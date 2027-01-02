@@ -1,0 +1,10 @@
+{
+  "description": "Serves the read and manage tools",
+  "knowledgeStore": "knowledge",
+  "harvestingRuntime": true,
+  "harvestingProject": true,
+  "excludedFiles": "archive/.*",
+  "readScope": true,
+  "manageScope": true,
+  "name": "manage"
+}

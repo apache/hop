@@ -23,6 +23,7 @@ under the License.
 
 `hop mcp` fills a knowledge store with what an AI assistant needs to know about Hop and about a project: the transform, action and metadata types of the Hop installation, and the pipelines, workflows, metadata and variable names of the project, with how they refer to each other.
 `hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions, over stdin and stdout or over HTTP with OAuth access tokens, and can let the assistant propose changes to the project's pipelines and workflows for a person to review, and apply the ones the person agrees to.
+It can also let the assistant create projects and environments, and install plugins.
 
 The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
@@ -151,6 +152,7 @@ The scopes of the token decide which tools the caller sees and may call, within 
 |Read tools|`hop.read`
 |Propose tools|`hop.propose`
 |Apply tools|`hop.apply`
+|Manage tools|`hop.manage`
 |===
 
 Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, and `apply_proposal` and `reject_proposal` only take those, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
@@ -219,9 +221,15 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
+|Manage tools|`list_projects`|Lists the projects of the Hop installation, with their home folder, their parent project, the names of their variables and their environments, and the folder new projects go in. See <<_projects_environments_and_plugins>>.
+|Manage tools|`create_project`|Creates a project in the standard projects folder, with its variables.
+|Manage tools|`create_environment`|Creates an environment of a project, with its variables in a file next to the project folder.
+|Manage tools|`set_variables`|Sets, describes or removes variables of a project or of an environment.
+|Manage tools|`list_plugins`|Lists the plugins that the xref:hop-tools/hop-marketplace.adoc[marketplace] offers, and which are installed.
+|Manage tools|`install_plugin`|Installs one of those plugins.
 |===
 
-*Read tools* is on by default, *Propose tools* and *Apply tools* are off.
+*Read tools* is on by default, *Propose tools*, *Apply tools* and *Manage tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
 The read tools are read-only, and so are the propose tools that only look something up.
 Only the apply tools write to the pipelines, workflows and metadata of the project.
@@ -679,6 +687,83 @@ Passwords encoded by Hop and the text of XML elements are redacted as above.
 * The checks of `validate_file` and of proposals run without the variables whose names match a pattern, and without variable resolvers such as `#{vault:db:password}`.
 A connection named `${DB_PASSWORD}` stays `${DB_PASSWORD}` in a finding: the checks skip a name they can't resolve, rather than report it as missing.
 
+=== Projects, environments and plugins
+
+With *Manage tools* on, a client can set up the Hop installation for a person: a new project, its environments and their variables, and a plugin that a pipeline needs.
+All but `list_projects` and `list_plugins`, which are read-only, change the installation right away, for everyone who uses it, not only the project that is served.
+The server tells clients to call them only once the person agreed.
+
+A client gives names, never a folder, a file or the address of a repository:
+
+* A new project goes in the *Standard projects folder* of the projects plugin.
+Without one, `create_project` creates nothing: set it in Hop GUI, in Configuration → *Plugins* → *Projects*, or with xref:hop-tools/hop-conf/hop-conf.adoc[hop conf]:
++
+[source,bash]
+----
+hop conf --standard-projects-folder=/home/me/hop-projects
+----
+* The variables of an environment go in the file that Hop GUI proposes too: next to the project folder, so that they stay out of the version control of the project.
+* A plugin is one that the marketplace offers: an optional plugin of Hop, in the version of this Hop, or one of a repository that a person added to the marketplace and set to be browsed.
+Any other is refused.
+One that two of them have, such as a mirror, is listed and installed once, as `hop marketplace install` does.
+
+For example, `create_environment` with a password that isn't given:
+
+[source,json]
+----
+{
+  "project": "sales",
+  "name": "sales-development",
+  "purpose": "Development",
+  "variables": [
+    { "name": "DB_HOST", "value": "10.0.0.7" },
+    { "name": "DB_PASSWORD", "description": "The password of the user etl" }
+  ]
+}
+----
+
+returns:
+
+[source,json]
+----
+{
+  "environment": "sales-development",
+  "project": "sales",
+  "configFile": "/home/me/hop-projects/sales-development-config.json",
+  "variables": ["DB_HOST", "DB_PASSWORD"],
+  "toFillIn": ["DB_PASSWORD"],
+  "serve": "hop mcp serve -n default -e sales-development",
+  "note": "If Hop GUI is open, restart it before you do anything else in it: it holds the projects and environments it started with, and saves those."
+}
+----
+
+No secret passes through the server, and so through the assistant.
+A value is refused when the name of its variable, or the value itself, matches one of the *Redact patterns*, unless it only refers to other variables, such as `+${VAULT_PASSWORD}+`.
+The variable is created without a value: `toFillIn` names it, and a person fills it in, in `configFile` or in Hop GUI.
+The values that variables have are never returned.
+
+`set_variables` changes the variables of a project, or those in the last file of an environment, which wins over the files before it.
+A variable that is given without a value keeps the one it has.
+When it has that value in another file of the environment or in a parent project, the call is refused: an empty value would take its place.
+So is one for a project that is read-only.
+A project wins over its environments: `hiddenByProject` names the variables that have no effect in an environment, as its project has them too.
+
+Variables that set up Hop itself, `PROJECT_HOME` and those that start with `HOP_`, are left to a person.
+One of them names the file that Hop puts at the top of what it saves, for example.
+
+`create_project` and `create_environment` create what isn't there yet.
+A name that is taken, a folder that has files, and a file that exists are refused, and when something fails halfway, what the call made is removed.
+No tool removes a project, an environment or a plugin.
+
+The server stays with the project it was started for.
+To work on the new one, add the command in `serve` to the MCP client.
+The new project can be served with the same MCP configuration, as it inherits it from its parent project, or gets a copy of it and of the knowledge store it names.
+
+Hop GUI reads the projects and environments when it starts and saves them all, so restart it when it is open: what was created here would be gone from its list otherwise.
+A plugin is loaded when Hop starts: restart the server, and Hop GUI.
+
+Hop logs each project, environment and plugin that is created or installed.
+
 === Threat model
 
 `hop mcp serve` gives an MCP client, and the agent behind it, what the scopes allow, and no more.
@@ -690,6 +775,8 @@ What each scope gives:
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, this user manual, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
 * *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
+
+The *Manage tools* show the names, folders and environments of every project of the installation and the names of their variables, and change the installation. A plugin is code that Hop runs from then on. The client can only choose among the plugins that the marketplace offers: with these tools on, only add repositories you trust.
 
 The files of the project are named by a path relative to the project home.
 A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a new metadata object that would leave its folder.
@@ -715,6 +802,8 @@ What doesn't depend on the agent:
 * Nothing is written without the *Apply tools*, which are off by default, and `apply_proposal` only writes a proposal that was made before.
 The instructions ask the agent to apply one only once its user agreed, but Hop can't check that.
 Leave *Apply tools* off for an agent that works on a project others can edit: a person then makes each change they agree with, for example in Hop GUI.
+* The installation doesn't change without the *Manage tools*, which are off by default.
+Turn them on in an MCP configuration of its own, for when there is something to set up, and leave them off in the one for daily work.
 * Over HTTP each caller only sees and applies its own proposals.
 * The tools of other plugins run in Hop, with the rights of Hop, as every plugin does: the server limits what they return and propose, not what their code does.
 Install only plugins you trust.
