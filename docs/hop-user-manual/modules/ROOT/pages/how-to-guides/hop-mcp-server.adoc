@@ -212,6 +212,8 @@ The assistant looks up the property keys of the transforms with `get_component_s
 When you agree, it applies the proposal with `apply_proposal`, and the file is written as Hop GUI saves it.
 Clients such as Claude Code ask you before they call a tool you haven't allowed: that is where you approve or refuse `apply_proposal`.
 
+If you change your mind, ask the assistant to undo it in the same conversation: `undo_proposal` puts the file back as it was, for an hour by default, unless the file changed since.
+
 A proposal is only applied when the file hasn't changed since the proposal was made.
 Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
 See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].

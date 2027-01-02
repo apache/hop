@@ -123,7 +123,8 @@ public final class McpStdioServer {
     if (offers(tools, McpApplyTools.APPLY_PROPOSAL)) {
       instructions.append(
           " apply_proposal writes a proposal to the project: call it only once the person agreed"
-              + " to the change; reject_proposal drops one they turned down.");
+              + " to the change; reject_proposal drops one they turned down, and undo_proposal puts"
+              + " the file of an applied one back as it was.");
     }
     // Last, so it is read with the tools it is about
     instructions.append(' ').append(McpTools.PROJECT_DATA_NOTICE);

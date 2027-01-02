@@ -17,6 +17,8 @@
 
 package org.apache.hop.mcp.serve;
 
+import static java.nio.file.StandardOpenOption.APPEND;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -631,6 +633,96 @@ class McpApplyToolsTest {
     assertThrows(HopException.class, () -> applyTools.rejectProposal(id(id)));
     assertThrows(HopException.class, () -> applyTools.applyProposal(id(id)));
     verify(log).logBasic(argThat(m -> m.startsWith("Rejected proposal " + id)));
+  }
+
+  @Test
+  void undoingPutsTheFileBackAsItWas() throws Exception {
+    // Not as Hop would save it: that is what has to come back
+    Files.writeString(home.resolve("load.hpl"), "\r\n<!-- by hand: \u00f1 -->\r\n", APPEND);
+    byte[] before = Files.readAllBytes(home.resolve("load.hpl"));
+    String id = proposeAudit(proposeTools);
+    Instant soon = Instant.now().plus(Duration.ofMinutes(59));
+    Map<String, Object> applied = applyTools.applyProposal(id(id));
+    assertTrue(Instant.parse((String) applied.get("undoUntil")).isAfter(soon), applied::toString);
+    assertNotNull(readPipeline("load.hpl").findTransform("audit"));
+
+    Map<String, Object> undone = applyTools.undoProposal(id(id));
+
+    assertEquals(true, undone.get("undone"));
+    assertEquals("load.hpl", undone.get("path"));
+    assertEquals(false, undone.get("create"));
+    assertArrayEquals(before, Files.readAllBytes(home.resolve("load.hpl")));
+    verify(log).logBasic("Undid proposal " + id + ": put back pipeline 'load.hpl'");
+    HopException again = assertThrows(HopException.class, () -> applyTools.undoProposal(id(id)));
+    assertTrue(again.getMessage().contains("no applied proposal with id '" + id), again::toString);
+    // Undone is not proposed again
+    assertThrows(HopException.class, () -> applyTools.applyProposal(id(id)));
+  }
+
+  @Test
+  void undoingANewFileRemovesIt() throws Exception {
+    String id =
+        (String)
+            proposeTools
+                .proposePipelineChange(arguments("sub/new.hpl", true, addDummy("start")))
+                .get("id");
+    applyTools.applyProposal(id(id));
+    assertTrue(Files.exists(home.resolve("sub/new.hpl")));
+
+    assertEquals(true, applyTools.undoProposal(id(id)).get("create"));
+
+    assertFalse(Files.exists(home.resolve("sub/new.hpl")));
+    verify(log).logBasic("Undid proposal " + id + ": removed pipeline 'sub/new.hpl'");
+    assertThrows(HopException.class, () -> applyTools.undoProposal(id(id)));
+  }
+
+  @Test
+  void aFileThatChangedSinceItWasAppliedIsNotUndone() throws Exception {
+    byte[] before = Files.readAllBytes(home.resolve("load.hpl"));
+    String first = proposeAudit(proposeTools);
+    applyTools.applyProposal(id(first));
+    byte[] between = Files.readAllBytes(home.resolve("load.hpl"));
+    String second =
+        (String)
+            proposeTools
+                .proposePipelineChange(arguments("load.hpl", false, addDummy("later")))
+                .get("id");
+    applyTools.applyProposal(id(second));
+
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> applyTools.undoProposal(id(first)));
+    assertTrue(e.getMessage().contains("'load.hpl' changed since it was applied"), e.getMessage());
+    assertNotNull(readPipeline("load.hpl").findTransform("later"));
+
+    // The last one first
+    applyTools.undoProposal(id(second));
+    assertArrayEquals(between, Files.readAllBytes(home.resolve("load.hpl")));
+    applyTools.undoProposal(id(first));
+    assertArrayEquals(before, Files.readAllBytes(home.resolve("load.hpl")));
+  }
+
+  @Test
+  void aFileThatIsGoneIsNotPutBack() throws Exception {
+    String id = proposeAudit(proposeTools);
+    applyTools.applyProposal(id(id));
+    Files.delete(home.resolve("load.hpl"));
+
+    assertThrows(IllegalArgumentException.class, () -> applyTools.undoProposal(id(id)));
+    assertFalse(Files.exists(home.resolve("load.hpl")));
+  }
+
+  @Test
+  void aCallerUndoesOnlyItsOwnProposals() throws Exception {
+    McpApplyTools alice = applyTools.forOwner("alice");
+    String id = proposeAudit(proposeTools.forOwner("alice"));
+    alice.applyProposal(id(id));
+
+    assertThrows(HopException.class, () -> applyTools.forOwner("bob").undoProposal(id(id)));
+    assertThrows(HopException.class, () -> applyTools.undoProposal(id(id)));
+    assertNotNull(readPipeline("load.hpl").findTransform("audit"));
+
+    alice.undoProposal(id(id));
+    assertNull(readPipeline("load.hpl").findTransform("audit"));
   }
 
   @Test

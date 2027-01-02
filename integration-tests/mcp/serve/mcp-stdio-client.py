@@ -516,7 +516,7 @@ def connection(name, password):
 
 
 def apply(client, tools, home):
-    check(tools == READ_TOOLS + PROPOSE_TOOLS + ["apply_proposal", "reject_proposal"],
+    check(tools == READ_TOOLS + PROPOSE_TOOLS + ["apply_proposal", "undo_proposal", "reject_proposal"],
           "the read, propose and apply tools: %s" % tools)
     path = "output/applied/new-load.hpl"
     file = os.path.join(home, path)
@@ -564,8 +564,17 @@ def apply(client, tools, home):
     error, again = client.call("propose_pipeline_change", {
         "path": path, "edits": [{"op": "add_transform", "name": "Audit", "pluginId": "Dummy", "x": 300, "y": 100}]})
     error, applied = client.call("apply_proposal", {"id": again.get("id")})
-    check(not error and "<name>Audit</name>" in open(file, encoding="utf-8").read(),
+    check(not error and "<name>Audit</name>" in open(file, encoding="utf-8").read() and "undoUntil" in applied,
           "proposed again, the change is applied: %s" % applied)
+
+    # Undone, the file is as it was, also what someone else wrote in it. The proposal before that
+    # one can't be undone: the file changed since
+    error, undone = client.call("undo_proposal", {"id": again.get("id")})
+    check(not error and undone.get("undone") and open(file, encoding="utf-8").read() == changed,
+          "undo_proposal puts the file back as it was: %s" % undone)
+    error, message = client.call("undo_proposal", {"id": created["id"]})
+    check(error and "changed since it was applied" in message and os.path.exists(file),
+          "a file that changed since is not undone: %s" % message)
 
     # Rejecting writes nothing
     error, proposal = client.call("propose_pipeline_change", {
@@ -595,6 +604,9 @@ def apply(client, tools, home):
         "type": "rdbms", "object": connection(APPLIED_CONNECTION, "${WAREHOUSE_PASSWORD}")})
     check(error and "already has a rdbms object named" in message,
           "once saved, the connection is not proposed again: %s" % message)
+    error, undone = client.call("undo_proposal", {"id": metadata.get("id")})
+    check(not error and undone.get("undone") and not os.path.exists(file),
+          "undone, the new connection is gone: %s" % undone)
 
 
 def stale(client, tools):

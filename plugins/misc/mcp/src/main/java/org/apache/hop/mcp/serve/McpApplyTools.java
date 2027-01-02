@@ -22,10 +22,13 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.vfs2.FileSystemException;
 import org.apache.hop.agent.IAgentTool;
 import org.apache.hop.agent.IAgentToolContext;
 import org.apache.hop.core.Const;
@@ -43,13 +46,16 @@ import org.w3c.dom.Node;
  * The tools of the {@code apply} scope: write a proposal of the propose tools to the project, or
  * reject it. A proposal is applied only when its file is still as it was when the proposal was
  * made, and a new file only when it still doesn't exist. Either way the proposal is forgotten
- * afterwards, and the log tells who applied or rejected which proposal to which file.
+ * afterwards. An applied one can be undone for a while, when its file is still as it was applied.
+ * The log tells who applied, rejected or undid which proposal to which file.
  */
 public final class McpApplyTools {
   public static final String APPLY_PROPOSAL = "apply_proposal";
   public static final String REJECT_PROPOSAL = "reject_proposal";
+  public static final String UNDO_PROPOSAL = "undo_proposal";
 
   private static final String ID = "id";
+  private static final String UNDO_UNTIL = "undoUntil";
   private static final String ID_SCHEMA =
       """
       {"type": "object",
@@ -62,7 +68,7 @@ public final class McpApplyTools {
 
   /**
    * @param proposeTools the tools whose proposals these tools apply or reject
-   * @param log where every applied or rejected proposal is logged
+   * @param log where every applied, rejected or undone proposal is logged
    */
   public McpApplyTools(McpProposeTools proposeTools, ILogChannel log) {
     this.proposeTools = proposeTools;
@@ -70,7 +76,7 @@ public final class McpApplyTools {
   }
 
   /**
-   * The same tools for one caller over HTTP: they apply or reject only the proposals it made.
+   * The same tools for one caller over HTTP: they apply, reject or undo only the proposals it made.
    *
    * @param owner who calls, such as the subject of an access token
    */
@@ -89,7 +95,9 @@ public final class McpApplyTools {
                 + " GUI saves it: a pipeline, a workflow or a new metadata object. Call it only"
                 + " once the person agreed to the change. It is refused when the file changed since"
                 + " the proposal was made, or, for a new file or metadata object, when it exists by"
-                + " now: propose the change again then. An applied proposal is forgotten.",
+                + " now: propose the change again then. An applied proposal is forgotten, but"
+                + " undo_proposal undoes it until the time in undoUntil, while this server runs:"
+                + " one your client started ends with your session.",
             ID_SCHEMA,
             McpTools.WRITES_PROJECT,
             // Locked in applyProposal: one apply at a time, so a proposal is written once and the
@@ -97,6 +105,20 @@ public final class McpApplyTools {
             null,
             proposeTools.redactor(),
             this::applyProposal));
+    tools.add(
+        McpTools.projectSpecification(
+            jsonMapper,
+            UNDO_PROPOSAL,
+            "Undo a proposal that was applied: put its file back as it was before, or remove the"
+                + " file when the proposal created it. Call it only when the person asks for it. It"
+                + " is refused when the file changed since the proposal was applied. Of several"
+                + " proposals for a file, undo the last one first.",
+            ID_SCHEMA,
+            McpTools.WRITES_PROJECT,
+            // Locked in undoProposal, as applyProposal is
+            null,
+            proposeTools.redactor(),
+            this::undoProposal));
     tools.add(
         McpTools.projectSpecification(
             jsonMapper,
@@ -170,8 +192,9 @@ public final class McpApplyTools {
               + " in place of a secret. Propose the change again. "
               + McpProposeTools.KEEP_SECRETS);
     }
+    byte[] before = proposal.create() ? null : McpProposeTools.bytes(file);
     write(file, proposal.content(), pipeline, proposal.create());
-    proposeTools.proposals().remove(owner, id);
+    Instant undoUntil = keepUndo(owner, proposal, before);
     log.logBasic(
         "Applied proposal "
             + id
@@ -181,7 +204,39 @@ public final class McpApplyTools {
             + " '"
             + proposal.path()
             + "'");
-    return answer(proposal, "applied");
+    return appliedAnswer(proposal, undoUntil);
+  }
+
+  /**
+   * Forget an applied proposal, and keep what undoes it.
+   *
+   * @param before the file as it was, or null when there was none
+   * @return until when it can be undone; null when it can't be, such as when the tool that applied
+   *     it wrote another file
+   */
+  private Instant keepUndo(String owner, McpProposal proposal, byte[] before) {
+    McpProposals proposals = proposeTools.proposals();
+    try {
+      McpProposeTools.ProjectFile file = projectFile(proposal.path());
+      file.file().refresh();
+      if (file.file().exists() && !Arrays.equals(before, McpProposeTools.bytes(file))) {
+        return proposals.applied(owner, proposal, before, McpProposeTools.hash(file));
+      }
+    } catch (HopException | FileSystemException | IllegalArgumentException e) {
+      log.logError("Proposal " + proposal.id() + by(owner) + " is applied, but can't be undone", e);
+    }
+    proposals.remove(owner, proposal.id());
+    return null;
+  }
+
+  /** A file of the project, whatever it holds. */
+  private McpProposeTools.ProjectFile projectFile(String path) throws HopException {
+    return McpProposeTools.projectFile(
+        proposeTools.projectHome(),
+        proposeTools.excludedFiles(),
+        proposeTools.variables(),
+        path,
+        null);
   }
 
   /** Have the agent tool that made a proposal write it. */
@@ -195,22 +250,8 @@ public final class McpApplyTools {
               + proposal.toolId()
               + "', which made it, is not served");
     }
-    String current = "";
-    if (!proposal.create()) {
-      McpProposeTools.ProjectFile file;
-      try {
-        file =
-            McpProposeTools.projectFile(
-                proposeTools.projectHome(),
-                proposeTools.excludedFiles(),
-                proposeTools.variables(),
-                proposal.path(),
-                null);
-      } catch (IllegalArgumentException e) {
-        throw new IllegalArgumentException(notApplied(proposal.id()) + e.getMessage(), e);
-      }
-      current = McpProposeTools.read(file);
-    }
+    byte[] before = bytesBefore(proposal);
+    String current = proposal.create() ? "" : new String(before, StandardCharsets.UTF_8);
     McpRedactor redactor = proposeTools.redactor();
     if (redactor.placeholders(proposal.content()) > redactor.placeholders(current)) {
       throw new IllegalArgumentException(
@@ -223,19 +264,87 @@ public final class McpApplyTools {
     }
     IAgentToolContext context = proposeTools.agentContext(proposal.toolId());
     tool.apply(context.getProposal(proposal.id()), context);
-    proposeTools.proposals().remove(owner, proposal.id());
+    Instant undoUntil = keepUndo(owner, proposal, before);
     log.logBasic(
         "Applied proposal "
             + proposal.id()
             + by(owner)
             + (proposal.create() ? ": created " : ": changed ")
-            + (proposal.metadataType() == null
-                ? proposal.type()
-                : proposal.metadataType() + " object")
+            + kind(proposal.type(), proposal.metadataType())
             + " '"
             + proposal.path()
             + "'");
-    return answer(proposal, "applied");
+    return appliedAnswer(proposal, undoUntil);
+  }
+
+  /**
+   * The file of a proposal before a tool applies it, or null when there is none. Someone else can
+   * have created the file that the proposal was going to.
+   */
+  private byte[] bytesBefore(McpProposal proposal) throws HopException {
+    try {
+      McpProposeTools.ProjectFile file = projectFile(proposal.path());
+      file.file().refresh();
+      return proposal.create() && !file.file().exists() ? null : McpProposeTools.bytes(file);
+    } catch (FileSystemException e) {
+      throw new HopException("Unable to read '" + proposal.path() + "'", e);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(notApplied(proposal.id()) + e.getMessage(), e);
+    }
+  }
+
+  Map<String, Object> undoProposal(Map<String, Object> arguments) throws HopException {
+    String id = McpTools.text(arguments, ID);
+    McpProposals proposals = proposeTools.proposals();
+    synchronized (proposals) {
+      return undoLocked(id, proposals);
+    }
+  }
+
+  private Map<String, Object> undoLocked(String id, McpProposals proposals) throws HopException {
+    String owner = proposeTools.owner();
+    McpProposals.Applied applied = proposals.getApplied(owner, id);
+    if (applied == null) {
+      throw new HopException(
+          "There is no applied proposal with id '"
+              + id
+              + "' to undo; it may have been undone, or applied too long ago or in another"
+              + " session");
+    }
+    McpProposeTools.ProjectFile file = projectFile(applied.path());
+    boolean created = applied.before() == null;
+    try {
+      file.file().refresh();
+      if (!file.file().exists() || !McpProposeTools.hash(file).equals(applied.hash())) {
+        throw new IllegalArgumentException(
+            "Proposal '"
+                + id
+                + "' was not undone: '"
+                + applied.path()
+                + "' changed since it was applied. Undo a later proposal for it first, or propose"
+                + " another change.");
+      }
+      if (created) {
+        file.file().delete();
+      } else {
+        try (OutputStream out = HopVfs.getOutputStream(file.file(), false)) {
+          out.write(applied.before());
+        }
+      }
+    } catch (IOException e) {
+      throw new HopException("Unable to put '" + applied.path() + "' back as it was", e);
+    }
+    proposals.removeApplied(id);
+    log.logBasic(
+        "Undid proposal "
+            + id
+            + by(owner)
+            + (created ? ": removed " : ": put back ")
+            + kind(applied.type(), applied.metadataType())
+            + " '"
+            + applied.path()
+            + "'");
+    return answer(id, "undone", applied.type(), applied.metadataType(), applied.path(), created);
   }
 
   Map<String, Object> rejectProposal(Map<String, Object> arguments) throws HopException {
@@ -315,17 +424,41 @@ public final class McpApplyTools {
     }
   }
 
-  private static Map<String, Object> answer(McpProposal proposal, String what) {
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put(ID, proposal.id());
-    result.put(what, true);
-    result.put("type", proposal.type());
-    if (proposal.metadataType() != null) {
-      result.put("metadataType", proposal.metadataType());
+  private static Map<String, Object> appliedAnswer(McpProposal proposal, Instant undoUntil) {
+    Map<String, Object> result = answer(proposal, "applied");
+    if (undoUntil != null) {
+      result.put(UNDO_UNTIL, undoUntil.toString());
     }
-    result.put("path", proposal.path());
-    result.put("create", proposal.create());
     return result;
+  }
+
+  private static Map<String, Object> answer(McpProposal proposal, String what) {
+    return answer(
+        proposal.id(),
+        what,
+        proposal.type(),
+        proposal.metadataType(),
+        proposal.path(),
+        proposal.create());
+  }
+
+  private static Map<String, Object> answer(
+      String id, String what, String type, String metadataType, String path, boolean create) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put(ID, id);
+    result.put(what, true);
+    result.put("type", type);
+    if (metadataType != null) {
+      result.put("metadataType", metadataType);
+    }
+    result.put("path", path);
+    result.put("create", create);
+    return result;
+  }
+
+  /** What the log calls the file of a proposal. */
+  private static String kind(String type, String metadataType) {
+    return metadataType == null ? type : metadataType + " object";
   }
 
   private static String by(String owner) {

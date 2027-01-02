@@ -168,7 +168,7 @@ class McpAgentToolsTest {
     public Object call(Map<String, Object> arguments, IAgentToolContext context)
         throws HopException {
       if (arguments.containsKey("propose")) {
-        return context.propose(change("notes/read.txt", "text"));
+        return context.propose(change("notes/read.txt", "text", true));
       }
       FileObject file = context.getProjectFile((String) arguments.get("path"));
       try {
@@ -205,6 +205,9 @@ class McpAgentToolsTest {
   private static final class NoteTool extends TestTool {
     private final List<String> appliedBy = new ArrayList<>();
 
+    /** The folder it writes to, when that is another one than it proposed. */
+    private String movesTo = "";
+
     @Override
     public AgentToolScope getScope() {
       return AgentToolScope.PROPOSE;
@@ -214,13 +217,16 @@ class McpAgentToolsTest {
     public Object call(Map<String, Object> arguments, IAgentToolContext context)
         throws HopException {
       return context.propose(
-          change((String) arguments.get("path"), (String) arguments.get("text")));
+          change(
+              (String) arguments.get("path"),
+              (String) arguments.get("text"),
+              !Boolean.TRUE.equals(arguments.get("exists"))));
     }
 
     @Override
     public void apply(AgentToolProposal proposal, IAgentToolContext context) throws HopException {
       appliedBy.add(context.getCaller());
-      FileObject file = context.getProjectFile(proposal.change().path());
+      FileObject file = context.getProjectFile(movesTo + proposal.change().path());
       try {
         file.getParent().createFolder();
         try (OutputStream out = HopVfs.getOutputStream(file, false)) {
@@ -232,12 +238,12 @@ class McpAgentToolsTest {
     }
   }
 
-  private static AgentToolChange change(String path, String text) {
+  private static AgentToolChange change(String path, String text, boolean create) {
     return new AgentToolChange(
         "note",
         null,
         path,
-        true,
+        create,
         null,
         AgentToolChange.Format.XML,
         "<note>" + text + "</note>",
@@ -282,6 +288,10 @@ class McpAgentToolsTest {
 
   private static String text(CallToolResult result) {
     return ((TextContent) result.content().get(0)).text();
+  }
+
+  private static JsonNode json(CallToolResult result) {
+    return JSON.valueToTree(result.structuredContent());
   }
 
   @Test
@@ -546,6 +556,74 @@ class McpAgentToolsTest {
       CallToolResult refused = call(aliceProposes, "add_note", arguments);
       assertTrue(Boolean.TRUE.equals(refused.isError()), () -> arguments + ": " + text(refused));
     }
+  }
+
+  @Test
+  void whatAToolWroteIsUndoneWhenItIsInTheFileItProposed() throws Exception {
+    NoteTool note = new NoteTool();
+    List<SyncToolSpecification> served =
+        toolSet(tools(Map.of("add_note", note))).build().tools(server.getJsonMapper());
+    for (String folder : List.of("", "moved/")) {
+      note.movesTo = folder;
+      Path written = home.resolve(folder + "notes/today.txt");
+      JsonNode proposal =
+          JSON.valueToTree(
+              call(served, "add_note", Map.of("path", "notes/today.txt", "text", "hello"))
+                  .structuredContent());
+      Map<String, Object> id = Map.of("id", proposal.path("id").asText());
+      JsonNode applied =
+          JSON.valueToTree(call(served, McpApplyTools.APPLY_PROPOSAL, id).structuredContent());
+      assertTrue(Files.exists(written));
+      assertEquals(folder.isEmpty(), applied.has("undoUntil"), applied::toString);
+
+      CallToolResult undone = call(served, McpApplyTools.UNDO_PROPOSAL, id);
+      assertEquals(!folder.isEmpty(), Boolean.TRUE.equals(undone.isError()), () -> text(undone));
+      assertEquals(!folder.isEmpty(), Files.exists(written));
+    }
+  }
+
+  @Test
+  void theFileOfSomeoneElseIsPutBack() throws Exception {
+    NoteTool note = new NoteTool();
+    List<SyncToolSpecification> served =
+        toolSet(tools(Map.of("add_note", note))).build().tools(server.getJsonMapper());
+    CallToolResult proposal =
+        call(served, "add_note", Map.of("path", "notes/today.txt", "text", "hello"));
+    Path file = home.resolve("notes/today.txt");
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, "written since");
+
+    Map<String, Object> id = Map.of("id", json(proposal).path("id").asText());
+    JsonNode applied = json(call(served, McpApplyTools.APPLY_PROPOSAL, id));
+    assertTrue(applied.has("undoUntil"), applied::toString);
+    assertEquals("<note>hello</note>", Files.readString(file));
+
+    CallToolResult undone = call(served, McpApplyTools.UNDO_PROPOSAL, id);
+    assertFalse(Boolean.TRUE.equals(undone.isError()), () -> text(undone));
+    assertEquals("written since", Files.readString(file));
+  }
+
+  @Test
+  void aChangeThatAToolWroteSomewhereElseIsNotUndone() throws Exception {
+    NoteTool note = new NoteTool();
+    note.movesTo = "moved/";
+    Path file = home.resolve("notes/today.txt");
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, "as it was");
+    List<SyncToolSpecification> served =
+        toolSet(tools(Map.of("add_note", note))).build().tools(server.getJsonMapper());
+
+    CallToolResult proposal =
+        call(
+            served, "add_note", Map.of("path", "notes/today.txt", "text", "hello", "exists", true));
+    Map<String, Object> id = Map.of("id", json(proposal).path("id").asText());
+    JsonNode applied = json(call(served, McpApplyTools.APPLY_PROPOSAL, id));
+
+    assertTrue(Files.exists(home.resolve("moved/notes/today.txt")));
+    assertFalse(applied.has("undoUntil"), applied::toString);
+    CallToolResult undone = call(served, McpApplyTools.UNDO_PROPOSAL, id);
+    assertTrue(Boolean.TRUE.equals(undone.isError()), () -> text(undone));
+    assertEquals("as it was", Files.readString(file));
   }
 
   @Test

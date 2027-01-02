@@ -646,6 +646,17 @@ class McpMetadataToolsTest {
         Files.readString(home.resolve("metadata/rdbms/warehouse.json"), StandardCharsets.UTF_8)
             .contains("/data/warehouse.db"));
 
+    // Undone by the caller who applied it: the connection is gone
+    for (McpCaller caller : List.of(bob, alice)) {
+      CallToolResult undone =
+          call(
+              tools.get(McpScope.APPLY).forCaller(caller),
+              McpApplyTools.UNDO_PROPOSAL,
+              Map.of("id", id));
+      assertEquals(caller == bob, Boolean.TRUE.equals(undone.isError()), () -> text(undone));
+    }
+    assertFalse(Files.exists(home.resolve("metadata/rdbms/warehouse.json")));
+
     // Applied once: forgotten
     CallToolResult again =
         call(

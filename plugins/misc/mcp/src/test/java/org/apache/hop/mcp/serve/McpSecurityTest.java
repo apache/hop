@@ -314,6 +314,25 @@ class McpSecurityTest {
         .asText();
   }
 
+  /** The id of an applied proposal for a new file of its own. */
+  private String applyNewFile() throws Exception {
+    proposed++;
+    String id =
+        result(
+                McpProposeTools.PROPOSE_PIPELINE_CHANGE,
+                Map.of(
+                    "path",
+                    "new-" + proposed + ".hpl",
+                    "create",
+                    true,
+                    "edits",
+                    List.of(addTransform("Write"))))
+            .path("id")
+            .asText();
+    result(McpApplyTools.APPLY_PROPOSAL, Map.of("id", id));
+    return id;
+  }
+
   /** A call that works for each tool of project text. */
   private Map<String, Map<String, Object>> callsOfEveryTool() throws Exception {
     Map<String, Map<String, Object>> calls = new LinkedHashMap<>();
@@ -345,6 +364,7 @@ class McpSecurityTest {
             Map.of("name", "warehouse", "rdbms", Map.of("SQLITE", sqlite))));
     calls.put(McpProposeTools.GET_PROPOSAL, Map.of("id", propose()));
     calls.put(McpProposeTools.LIST_PROPOSALS, Map.of());
+    calls.put(McpApplyTools.UNDO_PROPOSAL, Map.of("id", applyNewFile()));
     calls.put(McpApplyTools.REJECT_PROPOSAL, Map.of("id", propose()));
     calls.put(McpApplyTools.APPLY_PROPOSAL, Map.of("id", propose()));
     return calls;
