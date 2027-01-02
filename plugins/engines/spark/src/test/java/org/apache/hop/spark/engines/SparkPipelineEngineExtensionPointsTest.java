@@ -18,6 +18,7 @@
 package org.apache.hop.spark.engines;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +37,7 @@ import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
@@ -52,6 +54,9 @@ class SparkPipelineEngineExtensionPointsTest {
 
   static final List<String> FIRED = new CopyOnWriteArrayList<>();
 
+  /** Per pipeline that ran a transform on a partition: whether it was marked as engine-internal. */
+  static final List<Boolean> PARTITION_PIPELINES_INTERNAL = new CopyOnWriteArrayList<>();
+
   @ExtensionPoint(
       id = "SparkTestPrepareExecutionXp",
       extensionPointId = "PipelinePrepareExecution",
@@ -62,6 +67,11 @@ class SparkPipelineEngineExtensionPointsTest {
         ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> engine) {
       if (engine instanceof SparkPipelineEngine) {
         FIRED.add("PipelinePrepareExecution");
+      } else {
+        PARTITION_PIPELINES_INTERNAL.add(
+            engine
+                .getExtensionDataMap()
+                .containsKey(Pipeline.EXTENSION_DATA_INTERNAL_PIPELINE_FLAG));
       }
     }
   }
@@ -172,6 +182,7 @@ class SparkPipelineEngineExtensionPointsTest {
     engine.setMetadataProvider(metadata);
     engine.setPipelineRunConfiguration(runConfiguration);
     FIRED.clear();
+    PARTITION_PIPELINES_INTERNAL.clear();
 
     engine.prepareExecution();
     engine.startThreads();
@@ -186,6 +197,9 @@ class SparkPipelineEngineExtensionPointsTest {
             "PipelineFinish",
             "PipelineCompleted"),
         FIRED);
+    // Pipeline logs skip the pipelines that run the transforms on the partitions: they are no run
+    assertFalse(PARTITION_PIPELINES_INTERNAL.isEmpty());
+    assertFalse(PARTITION_PIPELINES_INTERNAL.contains(false));
   }
 
   /**
