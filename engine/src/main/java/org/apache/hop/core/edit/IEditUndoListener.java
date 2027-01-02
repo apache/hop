@@ -64,7 +64,10 @@ public interface IEditUndoListener {
   /** Transforms, actions, hops or notes were removed from these positions. */
   void deleted(Object[] objects, int[] positions, boolean nextAlso);
 
-  /** Transforms, actions or hops changed: {@code before} holds copies of how they were. */
+  /**
+   * Transforms, actions or hops changed: {@code before} holds copies of how they were. Without any,
+   * the pipeline or workflow itself changed, such as its parameters.
+   */
   void changed(Object[] before, Object[] after, int[] positions, boolean nextAlso);
 
   /** Transforms or actions moved on the canvas. */

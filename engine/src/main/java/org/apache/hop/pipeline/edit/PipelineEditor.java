@@ -24,13 +24,19 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.apache.hop.core.NotePadMeta;
 import org.apache.hop.core.edit.EditCheck;
 import org.apache.hop.core.edit.EditUndoRecorder;
 import org.apache.hop.core.edit.IEditUndoListener;
+import org.apache.hop.core.edit.MetadataPropertyKeys;
+import org.apache.hop.core.edit.MetadataPropertyKeys.Settable;
 import org.apache.hop.core.edit.MetadataPropertySetter;
+import org.apache.hop.core.edit.ParameterDefinitions;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.layout.LayeredGraphLayout;
@@ -43,17 +49,22 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.PipelineMetaInfo;
 import org.apache.hop.pipeline.PipelineMetaLayout;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddHop;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddNote;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.ArrangeTransforms;
 import org.apache.hop.pipeline.edit.PipelineEdit.ChangeHop;
+import org.apache.hop.pipeline.edit.PipelineEdit.ConfigurePipeline;
 import org.apache.hop.pipeline.edit.PipelineEdit.ConfigureTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.DeleteHop;
+import org.apache.hop.pipeline.edit.PipelineEdit.DeleteParameter;
 import org.apache.hop.pipeline.edit.PipelineEdit.DeleteTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.RenameTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.ReplaceTransform;
+import org.apache.hop.pipeline.edit.PipelineEdit.SetErrorHandling;
+import org.apache.hop.pipeline.edit.PipelineEdit.SetParameter;
 import org.apache.hop.pipeline.edit.PipelineEdit.SetTransformLocation;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
@@ -75,7 +86,51 @@ public final class PipelineEditor {
 
   private static final Class<?> PKG = PipelineEditor.class;
 
+  /** The properties of a pipeline that an edit sets: Hop keeps the others, such as the dates. */
+  private static final Set<String> PIPELINE_KEYS =
+      Set.of(
+          "description",
+          "extended_description",
+          "pipeline_version",
+          "capture_transform_performance",
+          "transform_performance_capturing_delay",
+          "transform_performance_capturing_size_limit");
+
+  /** The properties of the error handling that the edit itself sets. */
+  private static final Set<String> ERROR_HANDLING_OWN_KEYS =
+      Set.of("source_transform", "target_transform", "is_enabled");
+
+  /** The properties of the error handling that say when the pipeline stops after all. */
+  private static final Set<String> ERROR_LIMITS =
+      Set.of("max_errors", "max_pct_errors", "min_pct_rows");
+
   private PipelineEditor() {}
+
+  // ---------------------------------------------------------------------------------------------
+  // Settings
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * The settings every transform has next to the properties of its plugin, such as how many copies
+   * of it run: {@link AddTransform} and {@link ConfigureTransform} set them with those properties.
+   */
+  public static List<Settable> transformSettings() {
+    return TransformSettings.keys();
+  }
+
+  /** The properties {@link ConfigurePipeline} sets. */
+  public static List<Settable> pipelineSettings() {
+    return MetadataPropertyKeys.of(new PipelineMetaInfo()).settable().stream()
+        .filter(key -> PIPELINE_KEYS.contains(key.key()))
+        .toList();
+  }
+
+  /** The properties {@link SetErrorHandling} takes. */
+  public static List<Settable> errorHandlingSettings() {
+    return MetadataPropertyKeys.of(new TransformErrorMeta()).settable().stream()
+        .filter(key -> ERROR_HANDLING_OWN_KEYS.stream().noneMatch(own -> key.key().startsWith(own)))
+        .toList();
+  }
 
   // ---------------------------------------------------------------------------------------------
   // Check
@@ -127,6 +182,10 @@ public final class PipelineEditor {
       case AddHop add -> checkAddHop(state, add);
       case DeleteHop delete -> checkDeleteHop(state, delete);
       case ChangeHop change -> checkChangeHop(state, change);
+      case SetErrorHandling set -> checkSetErrorHandling(state, set);
+      case ConfigurePipeline configure -> checkConfigurePipeline(configure);
+      case SetParameter set -> checkSetParameter(state, set);
+      case DeleteParameter delete -> checkDeleteParameter(state, delete);
       case AddNote note ->
           Utils.isEmpty(note.text())
               ? EditCheck.blocked(message("PipelineEditor.NoteTextRequired"))
@@ -199,19 +258,25 @@ public final class PipelineEditor {
     if (keys.isEmpty() || Utils.isEmpty(pluginId)) {
       return EditCheck.ok();
     }
-    ITransformMeta meta;
+    TransformMeta transform;
     try {
-      meta = loadTransformMeta(pluginId);
+      transform = new TransformMeta(pluginId, trim(name), loadTransformMeta(pluginId));
     } catch (HopException e) {
       // A plugin that can't be loaded here is reported when the edit is applied.
       return EditCheck.ok();
     }
     List<String> notSet;
     try {
-      notSet = MetadataPropertySetter.set(meta, properties, provider);
+      TransformSettings.prepareForCheck(transform, properties);
+      notSet = setAll(transform, properties, provider);
     } catch (HopException e) {
-      return EditCheck.blocked(message("PipelineEditor.CannotSetProperties", e.getMessage()));
+      return EditCheck.blocked(message("PipelineEditor.CannotSetProperties", reason(e)));
     }
+    return checkNotSet(name, keys, notSet);
+  }
+
+  /** What is told of the properties that can't be set: nothing, a warning, or that none can. */
+  private static EditCheck checkNotSet(String name, List<String> keys, List<String> notSet) {
     if (notSet.isEmpty()) {
       return EditCheck.ok();
     }
@@ -220,6 +285,120 @@ public final class PipelineEditor {
           message("PipelineEditor.NoPropertySet", name, String.join(", ", notSet)));
     }
     return EditCheck.warning(message("PipelineEditor.PropertiesNotSet", String.join(", ", notSet)));
+  }
+
+  private static EditCheck checkConfigurePipeline(ConfigurePipeline configure) {
+    if (MetadataPropertySetter.keysWithValue(configure.properties()).isEmpty()) {
+      return EditCheck.blocked(message("PipelineEditor.NoProperties"));
+    }
+    return checkSettings(new PipelineMetaInfo(), pipelineSettings(), configure.properties());
+  }
+
+  /**
+   * Try properties of the pipeline, or of the error handling of a transform.
+   *
+   * @param target a new one to try them on
+   * @param settings the properties there are
+   */
+  private static EditCheck checkSettings(
+      Object target, List<Settable> settings, Map<String, String> properties) {
+    try {
+      List<String> notSet = setSettings(target, settings, properties);
+      return notSet.isEmpty()
+          ? EditCheck.ok()
+          : EditCheck.warning(
+              message("PipelineEditor.PropertiesNotSet", String.join(", ", notSet)));
+    } catch (HopException e) {
+      return EditCheck.blocked(message("PipelineEditor.CannotSetProperties", reason(e)));
+    }
+  }
+
+  private static EditCheck checkSetErrorHandling(BatchState state, SetErrorHandling set) {
+    EditCheck existing = checkExisting(state, set.name());
+    if (existing.blocked()) {
+      return existing;
+    }
+    if (Utils.isEmpty(set.target())) {
+      return EditCheck.blocked(message("PipelineEditor.HopEndsRequired"));
+    }
+    if (!state.exists(set.target())) {
+      return EditCheck.blocked(message("PipelineEditor.ToTransformNotFound", set.target()));
+    }
+    if (trim(set.name()).equalsIgnoreCase(trim(set.target()))) {
+      return EditCheck.blocked(message("PipelineEditor.HopToItself"));
+    }
+    EditCheck properties =
+        checkSettings(new TransformErrorMeta(), errorHandlingSettings(), set.properties());
+    if (properties.blocked()) {
+      return properties;
+    }
+    String badLimit = badLimit(set.properties());
+    if (badLimit != null) {
+      return EditCheck.blocked(badLimit);
+    }
+    // Whether the transform can do it depends on its settings, for some: apply looks at those
+    String previous = state.errorTarget(set.name());
+    boolean replaces = previous != null && !previous.equalsIgnoreCase(trim(set.target()));
+    if (replaces) {
+      state.removeHop(state.findHop(set.name(), previous));
+    }
+    BatchState.Hop hop = state.findHop(set.name(), set.target());
+    if (hop == null || !hop.enabled) {
+      List<String> loop = state.loop(set.name(), set.target());
+      if (loop != null) {
+        return EditCheck.blocked(message("PipelineEditor.HopLoop", String.join(" -> ", loop)));
+      }
+    }
+    List<String> warnings = new ArrayList<>();
+    if (replaces) {
+      warnings.add(message("PipelineEditor.ErrorHandlingReplaced", previous, set.name()));
+    }
+    if (hop == null) {
+      state.addHop(set.name(), set.target(), true);
+    } else {
+      if (hop.enabled && !trim(set.target()).equalsIgnoreCase(previous)) {
+        warnings.add(message("PipelineEditor.HopOnlyGetsErrors", hop.from, hop.to));
+      }
+      hop.enabled = true;
+    }
+    state.setErrorTarget(set.name(), set.target());
+    if (!Utils.isEmpty(properties.message())) {
+      warnings.add(properties.message());
+    }
+    return warnings.isEmpty() ? EditCheck.ok() : EditCheck.warning(String.join(". ", warnings));
+  }
+
+  /**
+   * What is wrong with the limits of an error handling, or null: Hop doesn't start a pipeline with
+   * one that isn't a number.
+   */
+  private static String badLimit(Map<String, String> properties) {
+    for (String key : MetadataPropertySetter.keysWithValue(properties)) {
+      String value = properties.get(key).trim();
+      if (ERROR_LIMITS.contains(key.trim().toLowerCase(Locale.ROOT))
+          && !TransformSettings.isVariable(value)
+          && !value.matches("[0-9]{1,9}")) {
+        return message("PipelineEditor.BadLimit", key.trim(), value);
+      }
+    }
+    return null;
+  }
+
+  private static EditCheck checkSetParameter(BatchState state, SetParameter set) {
+    if (Utils.isEmpty(trim(set.name()))) {
+      return EditCheck.blocked(message("PipelineEditor.ParameterNameRequired"));
+    }
+    state.parameters.add(trim(set.name()));
+    return EditCheck.ok();
+  }
+
+  private static EditCheck checkDeleteParameter(BatchState state, DeleteParameter delete) {
+    if (Utils.isEmpty(trim(delete.name()))) {
+      return EditCheck.blocked(message("PipelineEditor.ParameterNameRequired"));
+    }
+    return state.parameters.remove(trim(delete.name()))
+        ? EditCheck.ok()
+        : EditCheck.blocked(message("PipelineEditor.ParameterNotFound", delete.name()));
   }
 
   private static EditCheck checkExisting(BatchState state, String name) {
@@ -562,6 +741,10 @@ public final class PipelineEditor {
       case AddHop add -> addHop(pipelineMeta, add, undo);
       case DeleteHop delete -> deleteHop(pipelineMeta, delete, undo);
       case ChangeHop change -> changeHop(pipelineMeta, change, undo);
+      case SetErrorHandling set -> setErrorHandling(pipelineMeta, set, undo);
+      case ConfigurePipeline configure -> configurePipeline(pipelineMeta, configure, undo);
+      case SetParameter set -> setParameter(pipelineMeta, set, undo);
+      case DeleteParameter delete -> deleteParameter(pipelineMeta, delete, undo);
       case AddNote note -> addNote(pipelineMeta, note, undo);
       case null -> throw new HopException(message("PipelineEditor.NoEdit"));
     }
@@ -587,8 +770,8 @@ public final class PipelineEditor {
     } else {
       meta = loadTransformMeta(pluginId);
     }
-    setProperties(meta, add.name(), add.properties(), provider);
     TransformMeta transformMeta = new TransformMeta(pluginId, trim(add.name()), meta);
+    setProperties(transformMeta, add.properties(), provider);
     transformMeta.setLocation(new Point(add.x(), add.y()));
     pipelineMeta.addTransform(transformMeta);
     undo.added(
@@ -705,7 +888,7 @@ public final class PipelineEditor {
       throw new HopException(message("PipelineEditor.NoProperties"));
     }
     TransformMeta before = (TransformMeta) existing.clone();
-    setProperties(existing.getTransform(), existing.getName(), configure.properties(), provider);
+    setProperties(existing, configure.properties(), provider);
     undo.changed(
         new TransformMeta[] {before},
         new TransformMeta[] {existing},
@@ -790,6 +973,100 @@ public final class PipelineEditor {
     int hopIndex = pipelineMeta.indexOfPipelineHop(hop);
     undo.deleted(new PipelineHopMeta[] {hop}, new int[] {hopIndex});
     pipelineMeta.removePipelineHop(hop);
+    TransformMeta from = hop.getFromTransform();
+    if (sendsErrorsTo(from, hop.getToTransform())) {
+      TransformMeta before = (TransformMeta) from.clone();
+      from.setTransformErrorMeta(null);
+      undo.changed(
+          new TransformMeta[] {before},
+          new TransformMeta[] {from},
+          new int[] {pipelineMeta.indexOfTransform(from)});
+    }
+  }
+
+  /** Whether a transform sends the rows it fails on to this one, enabled or not. */
+  private static boolean sendsErrorsTo(TransformMeta from, TransformMeta to) {
+    TransformErrorMeta errorMeta = from.getTransformErrorMeta();
+    return errorMeta != null && to != null && to.equals(errorMeta.getTargetTransform());
+  }
+
+  private static void setErrorHandling(
+      PipelineMeta pipelineMeta, SetErrorHandling set, EditUndoRecorder undo) throws HopException {
+    TransformMeta from = requireTransform(pipelineMeta, set.name());
+    TransformMeta to = requireTransform(pipelineMeta, set.target());
+    if (from.equals(to)) {
+      throw new HopException(message("PipelineEditor.HopToItself"));
+    }
+    if (from.getTransform() == null || !from.supportsErrorHandling()) {
+      throw new HopException(message("PipelineEditor.ErrorHandlingNotSupported", from.getName()));
+    }
+    String badLimit = badLimit(set.properties());
+    if (badLimit != null) {
+      throw new HopException(badLimit);
+    }
+    TransformMeta before = (TransformMeta) from.clone();
+    TransformErrorMeta errorMeta = from.getTransformErrorMeta();
+    TransformMeta previous = errorMeta == null ? null : errorMeta.getTargetTransform();
+    if (previous != null
+        && !previous.equals(to)
+        && pipelineMeta.findPipelineHop(from, previous, true) != null) {
+      deleteHop(pipelineMeta, new DeleteHop(from.getName(), previous.getName()), undo);
+    }
+    if (errorMeta == null) {
+      errorMeta = new TransformErrorMeta(from);
+    }
+    errorMeta.setTargetTransform(to);
+    errorMeta.setEnabled(true);
+    setSettings(errorMeta, errorHandlingSettings(), set.properties());
+    from.setTransformErrorMeta(errorMeta);
+    PipelineHopMeta hop = pipelineMeta.findPipelineHop(from, to, true);
+    if (hop == null) {
+      addHop(pipelineMeta, new AddHop(from.getName(), to.getName(), true), undo);
+    } else if (!hop.isEnabled()) {
+      changeHop(pipelineMeta, new ChangeHop(from.getName(), to.getName(), true), undo);
+    }
+    // Names the fields that say what went wrong, as loading the pipeline does
+    pipelineMeta.syncTransformErrorHandlingWithHops();
+    undo.changed(
+        new TransformMeta[] {before},
+        new TransformMeta[] {from},
+        new int[] {pipelineMeta.indexOfTransform(from)});
+    pipelineMeta.clearCaches();
+    pipelineMeta.setChanged();
+  }
+
+  private static void configurePipeline(
+      PipelineMeta pipelineMeta, ConfigurePipeline configure, EditUndoRecorder undo)
+      throws HopException {
+    if (MetadataPropertySetter.keysWithValue(configure.properties()).isEmpty()) {
+      throw new HopException(message("PipelineEditor.NoProperties"));
+    }
+    setSettings(pipelineMeta.getInfo(), pipelineSettings(), configure.properties());
+    pipelineChanged(pipelineMeta, undo);
+  }
+
+  private static void setParameter(
+      PipelineMeta pipelineMeta, SetParameter set, EditUndoRecorder undo) throws HopException {
+    if (Utils.isEmpty(trim(set.name()))) {
+      throw new HopException(message("PipelineEditor.ParameterNameRequired"));
+    }
+    ParameterDefinitions.set(pipelineMeta, trim(set.name()), set.defaultValue(), set.description());
+    pipelineChanged(pipelineMeta, undo);
+  }
+
+  private static void deleteParameter(
+      PipelineMeta pipelineMeta, DeleteParameter delete, EditUndoRecorder undo)
+      throws HopException {
+    if (!ParameterDefinitions.delete(pipelineMeta, trim(delete.name()))) {
+      throw new HopException(message("PipelineEditor.ParameterNotFound", delete.name()));
+    }
+    pipelineChanged(pipelineMeta, undo);
+  }
+
+  /** The pipeline itself changed, none of its transforms or hops. */
+  private static void pipelineChanged(PipelineMeta pipelineMeta, EditUndoRecorder undo) {
+    undo.changed(new Object[0], new Object[0], new int[0]);
+    pipelineMeta.setChanged();
   }
 
   private static void changeHop(PipelineMeta pipelineMeta, ChangeHop change, EditUndoRecorder undo)
@@ -800,6 +1077,9 @@ public final class PipelineEditor {
       hop.setEnabled(change.enabled());
     }
     refuseLoop(pipelineMeta, hop);
+    if (sendsErrorsTo(hop.getFromTransform(), hop.getToTransform())) {
+      hop.getFromTransform().getTransformErrorMeta().setEnabled(hop.isEnabled());
+    }
     undo.changed(
         new PipelineHopMeta[] {before},
         new PipelineHopMeta[] {hop},
@@ -841,17 +1121,67 @@ public final class PipelineEditor {
    * properties and none of them can be set, the edit fails.
    */
   private static void setProperties(
-      Object meta, String name, Map<String, String> properties, IHopMetadataProvider provider)
+      TransformMeta transform, Map<String, String> properties, IHopMetadataProvider provider)
       throws HopException {
     List<String> keys = MetadataPropertySetter.keysWithValue(properties);
     if (keys.isEmpty()) {
       return;
     }
-    List<String> notSet = MetadataPropertySetter.set(meta, properties, provider);
+    List<String> notSet = setAll(transform, properties, provider);
     if (notSet.size() == keys.size()) {
       throw new HopException(
-          message("PipelineEditor.NoPropertySet", name, String.join(", ", notSet)));
+          message("PipelineEditor.NoPropertySet", transform.getName(), String.join(", ", notSet)));
     }
+    TransformSettings.requirePartitionSchema(transform, keys);
+  }
+
+  /**
+   * Set the properties of the plugin of a transform, and with the keys it doesn't have the settings
+   * every transform has. Returns the keys that were not set.
+   */
+  private static List<String> setAll(
+      TransformMeta transform, Map<String, String> properties, IHopMetadataProvider provider)
+      throws HopException {
+    List<String> notSet =
+        MetadataPropertySetter.set(transform.getTransform(), properties, provider);
+    if (notSet.isEmpty()) {
+      return notSet;
+    }
+    Map<String, String> settings = new LinkedHashMap<>();
+    notSet.forEach(key -> settings.put(key, properties.get(key)));
+    return TransformSettings.set(transform, settings, provider);
+  }
+
+  /**
+   * Set those of the properties that are in the settings. Returns the keys that were not set; when
+   * there are properties and none of them can be set, the edit fails.
+   */
+  private static List<String> setSettings(
+      Object target, List<Settable> settings, Map<String, String> properties) throws HopException {
+    List<String> keys = MetadataPropertySetter.keysWithValue(properties);
+    List<String> notSet = new ArrayList<>();
+    Map<String, String> known = new LinkedHashMap<>();
+    for (String key : keys) {
+      if (settings.stream().anyMatch(setting -> setting.key().equalsIgnoreCase(key.trim()))) {
+        known.put(key, properties.get(key));
+      } else {
+        notSet.add(key);
+      }
+    }
+    notSet.addAll(MetadataPropertySetter.set(target, known));
+    if (!keys.isEmpty() && notSet.size() == keys.size()) {
+      throw new HopException(
+          message(
+              "PipelineEditor.NoSettingSet",
+              String.join(", ", notSet),
+              String.join(", ", settings.stream().map(Settable::key).toList())));
+    }
+    return notSet;
+  }
+
+  /** The message of an exception without the line breaks HopException puts around it. */
+  private static String reason(HopException e) {
+    return e.getMessage() == null ? "" : e.getMessage().trim();
   }
 
   private static TransformMeta requireTransform(PipelineMeta pipelineMeta, String name)
@@ -956,6 +1286,12 @@ public final class PipelineEditor {
 
     private final List<Hop> hops = new ArrayList<>();
 
+    /** Where a transform sends the rows it fails on. */
+    private final Map<String, String> errorTargets = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+    /** The names of the parameters, which are case-sensitive. */
+    private final Set<String> parameters = new TreeSet<>();
+
     static final class Hop {
       private String from;
       private String to;
@@ -973,8 +1309,13 @@ public final class PipelineEditor {
       for (TransformMeta transform : pipelineMeta.getTransforms()) {
         if (transform.getName() != null) {
           state.transforms.putIfAbsent(transform.getName(), transform.getTransformPluginId());
+          TransformErrorMeta errorMeta = transform.getTransformErrorMeta();
+          if (errorMeta != null && errorMeta.getTargetTransform() != null) {
+            state.errorTargets.put(transform.getName(), errorMeta.getTargetTransform().getName());
+          }
         }
       }
+      state.parameters.addAll(Arrays.asList(pipelineMeta.listParameters()));
       for (PipelineHopMeta hop : pipelineMeta.getPipelineHops()) {
         if (hop.getFromTransform() != null && hop.getToTransform() != null) {
           state.hops.add(
@@ -1004,6 +1345,16 @@ public final class PipelineEditor {
       String name = trim(transformName);
       transforms.remove(name);
       hops.removeIf(hop -> hop.from.equalsIgnoreCase(name) || hop.to.equalsIgnoreCase(name));
+      errorTargets.remove(name);
+      errorTargets.values().removeIf(name::equalsIgnoreCase);
+    }
+
+    String errorTarget(String name) {
+      return errorTargets.get(trim(name));
+    }
+
+    void setErrorTarget(String name, String target) {
+      errorTargets.put(trim(name), trim(target));
     }
 
     /** A renamed transform keeps its hops. */
@@ -1020,6 +1371,11 @@ public final class PipelineEditor {
           hop.to = newName;
         }
       }
+      String target = errorTargets.remove(oldName);
+      if (target != null) {
+        errorTargets.put(newName, target);
+      }
+      errorTargets.replaceAll((from, to) -> to.equalsIgnoreCase(oldName) ? newName : to);
     }
 
     /** The first hop from -> to, enabled or not, as Hop finds it; or null. */
@@ -1037,7 +1393,13 @@ public final class PipelineEditor {
     }
 
     void removeHop(Hop hop) {
+      if (hop == null) {
+        return;
+      }
       hops.remove(hop);
+      if (hop.to.equalsIgnoreCase(errorTargets.get(hop.from))) {
+        errorTargets.remove(hop.from);
+      }
     }
 
     /**

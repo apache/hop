@@ -172,6 +172,7 @@ def propose(client, tools):
     check([p["id"] for p in listed["proposals"]] == [proposal["id"]],
           "list_proposals lists the proposal: %s" % listed)
 
+    settings(client, path)
     read_parts(client)
     execution_log(client)
 
@@ -318,6 +319,32 @@ SAMPLES = {("SnowflakeBulkLoader", "data_type"): "csv",
            ("MailInput", "valueimaplist"): "imaplistnew",
            ("ZipFile", "operation_type"): "move",
            ("SNMP_TRAP", "targettype"): "community"}
+
+
+def settings(client, path):
+    # What every transform has, where failed rows go, and the parameters of the pipeline
+    error, listed = client.call("get_component_schema", {"kind": "transform"})
+    keys = {p["key"]: p for p in listed["properties"]} if not error else {}
+    check("copies" in keys and "ModPartitioner" in keys.get("partitioning.method", {}).get("values", []),
+          "get_component_schema lists the settings of every transform: %s" % sorted(keys))
+    error, proposal = client.call("propose_pipeline_change", {
+        "path": path,
+        "edits": [
+            {"op": "configure_transform", "name": "Done", "properties": {"copies": 2, "distribute": False}},
+            {"op": "add_transform", "name": "Rejected", "pluginId": "Dummy", "x": 500, "y": 250},
+            {"op": "set_error_handling", "name": "Read orders", "to": "Rejected"}]})
+    check(error and "can't send the rows it fails on" in proposal,
+          "a transform that can't handle errors is refused: %s" % proposal)
+    error, proposal = client.call("propose_pipeline_change", {
+        "path": path,
+        "edits": [
+            {"op": "configure_transform", "name": "Done", "properties": {"copies": 2, "distribute": False}},
+            {"op": "set_parameter", "name": "REGION", "defaultValue": "EMEA", "description": "The region"},
+            {"op": "configure_pipeline", "properties": {"extended_description": "Loads every night"}}]})
+    diff = proposal["diff"] if not error else ""
+    check(not error and "+      <copies>2</copies>" in diff.replace("    <copies>", "      <copies>")
+          and "<default_value>EMEA</default_value>" in diff and "Loads every night" in diff,
+          "copies, a parameter and the description are proposed: %s" % (proposal if error else diff))
 
 
 def sample(plugin_id, prop):
