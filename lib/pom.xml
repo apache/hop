@@ -106,7 +106,7 @@
         <jts-core.version>1.20.0</jts-core.version>
         <juniversalchardet.version>2.5.1</juniversalchardet.version>
         <kafka-avro-serializer.version>7.6.1</kafka-avro-serializer.version>
-        <kafka-clients.version>3.9.2</kafka-clients.version>
+        <kafka-clients.version>4.2.2</kafka-clients.version>
         <kafka-schema-registry-client.version>7.6.1</kafka-schema-registry-client.version>
         <kaml.version>0.104.0</kaml.version>
         <kotlin.version>1.9.25</kotlin.version>
