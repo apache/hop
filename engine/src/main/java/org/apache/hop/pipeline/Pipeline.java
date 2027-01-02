@@ -128,6 +128,7 @@ import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transform.ITransformFinishedListener;
 import org.apache.hop.pipeline.transform.RowAdapter;
 import org.apache.hop.pipeline.transform.RunThread;
+import org.apache.hop.pipeline.transform.SourceReaders;
 import org.apache.hop.pipeline.transform.TransformInitThread;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
@@ -465,6 +466,12 @@ public abstract class Pipeline
    * initialize, numbered with this bundle, so writers that open their file in init() see it.
    */
   @Getter @Setter private Integer engineBundleNr;
+
+  /**
+   * The reader this pipeline runs of a source that a parallel engine reads with several, or null.
+   * Its transform gets the copy number of the reader before it initializes.
+   */
+  @Getter @Setter private SourceReaders.Reader sourceReader;
 
   public void setBufferDeadlockSpillHops(Set<SpillHop> bufferDeadlockSpillHops) {
     this.bufferDeadlockSpillHops =
@@ -1315,6 +1322,9 @@ public abstract class Pipeline
         if (engineBundleNr != null && sid.data != null) {
           sid.data.setBundled(true);
           sid.data.setBundleNr(engineBundleNr);
+        }
+        if (sourceReader != null) {
+          sourceReader.assignTo(sid);
         }
 
         ExtensionPointHandler.callExtensionPoint(

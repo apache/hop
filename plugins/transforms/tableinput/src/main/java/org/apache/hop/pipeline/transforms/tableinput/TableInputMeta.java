@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.vfs2.FileObject;
@@ -43,6 +44,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.datacatalog.IDeclaresDatasetFields;
 import org.apache.hop.datacatalog.IDeclaresDatasetFields.DeclaredFields;
@@ -225,6 +227,8 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
       return;
     }
 
+    variables = asFirstCopy(variables);
+
     boolean param = false;
 
     DatabaseMeta databaseMeta = null;
@@ -319,6 +323,64 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
         db.disconnect();
       }
     }
+  }
+
+  /**
+   * The variables to look up the fields with. Only a running copy knows its copy number and
+   * partition, and the fields of all copies are the same: without them, those of the first copy.
+   */
+  private IVariables asFirstCopy(IVariables variables) {
+    if (variables == null
+        || !Utils.isEmpty(variables.getVariable(Const.INTERNAL_VARIABLE_TRANSFORM_COPYNR))) {
+      return variables;
+    }
+    String partitionId = "0";
+    if (parentTransformMeta != null
+        && parentTransformMeta.isPartitioned()
+        && parentTransformMeta.getTransformPartitioningMeta().getPartitionSchema() != null) {
+      List<String> ids =
+          parentTransformMeta
+              .getTransformPartitioningMeta()
+              .getPartitionSchema()
+              .calculatePartitionIds(variables);
+      if (!Utils.isEmpty(ids)) {
+        partitionId = ids.get(0);
+      }
+    }
+    return asCopy(variables, "0", "000", partitionId);
+  }
+
+  private static IVariables asCopy(
+      IVariables variables, String copyNr, String partitionNr, String partitionId) {
+    IVariables copy = new Variables();
+    copy.copyFrom(variables);
+    copy.setVariable(Const.INTERNAL_VARIABLE_TRANSFORM_COPYNR, copyNr);
+    copy.setVariable(Const.INTERNAL_VARIABLE_TRANSFORM_PARTITION_NR, partitionNr);
+    copy.setVariable(Const.INTERNAL_VARIABLE_TRANSFORM_PARTITION_ID, partitionId);
+    return copy;
+  }
+
+  /**
+   * One reader per JDBC partition, or one per copy when the query or the connection differs per
+   * copy: {@code WHERE MOD(id, 4) = ${Internal.Transform.CopyNr}}. The same query in every copy
+   * reads the table again in each of them, which a distributed engine does once.
+   */
+  @Override
+  public int getSourceReaders(IVariables variables, int copies) throws HopException {
+    if (TableInputPartitioning.isPartitioningConfigured(this, variables)) {
+      // A row limit counts over the whole result, which takes one reader
+      boolean limited = Const.toIntExpanded(variables.resolve(rowLimit), 0) > 0;
+      return limited ? 1 : TableInputPartitioning.resolveNumPartitions(this, variables);
+    }
+    return copies > 1 && differsPerCopy(variables) ? copies : 1;
+  }
+
+  private boolean differsPerCopy(IVariables variables) throws HopException {
+    IVariables one = asCopy(variables, "0", "000", "a");
+    IVariables other = asCopy(variables, "1", "001", "b");
+    String query = variableReplacementActive ? getEffectiveSql(variables) : null;
+    return !Objects.equals(one.resolve(query), other.resolve(query))
+        || !Objects.equals(one.resolve(connection), other.resolve(connection));
   }
 
   /**

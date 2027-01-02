@@ -212,7 +212,11 @@ Set all four JDBC partition options on the *Options* tab to split a query over a
 The lower and upper bounds determine the partition stride; they do not filter the result, and the first partition includes null values.
 The query must be valid as a subquery and expose the partition column.
 On the classic engine, set the number of transform copies to at least the configured number of partitions; each copy uses a separate connection unless the run configuration shares connections.
-On native Spark, a compatible source uses Spark JDBC partitions; configurations with incoming rows, named parameters, per-row execution or a row limit fall back to the generic handler.
+On native Spark, a plain query uses Spark JDBC partitions.
+With settings Spark's own reader does not know, such as *Specify output fields*, Hop's Table input runs once per partition instead.
+The Beam engines always run Hop's Table input once per partition.
+You don't need to set the number of copies on native Spark and Beam.
+With a *Limit size* one reader reads the whole result on these engines, and so it does when rows come in from another transform.
 The connection's xref:metadata-types/rdbms-connection.adoc#client-info[Client Info] also applies to JDBC connections opened for native Spark partitioned reads.
 Concurrent connections may observe different database snapshots, so use an appropriate consistency strategy.
 
@@ -239,7 +243,19 @@ The statements stay the same apart from the copy number. *Limit size* and a SQL 
 
 The next transform receives the rows from every copy. One copy of that transform merges the slices into a single stream.
 
-For this manual approach, leave the JDBC partition options empty. A Hop partition schema sets the number of copies itself.
+For this manual approach, leave the JDBC partition options empty. A Hop partition schema sets the number of copies itself: use `+${Internal.Transform.Partition.ID}+` or `+${Internal.Transform.Partition.NR}+` in the predicate, or in the name of the connection to read every partition from a database of its own.
+
+[[parallel-reading-engines]]
+=== Native Spark and Beam
+
+The native Spark and Beam engines run a Table input without incoming rows once per copy, or per partition of its schema, when its SQL or the name of its connection uses `+${Internal.Transform.CopyNr}+`, `+${Internal.Transform.Partition.ID}+` or `+${Internal.Transform.Partition.NR}+`.
+Each reader has its own connection and runs on any worker of the cluster.
+The same query in every copy is read once on these engines, where the local engine reads it again in every copy.
+
+A cluster can run all readers at the same time: keep the number of copies or JDBC partitions within the number of connections the database accepts.
+On Beam, set `SINGLE_BEAM` in the copies field to run the readers of the JDBC partition options one after the other. Flink can still run them in parallel.
+
+On Beam, a reader keeps the rows of its share in memory before it passes them on: use enough partitions for a large table.
 
 === Integer keys
 
@@ -417,7 +433,7 @@ The transform's check (*Verify this pipeline*) compares the schema definition wi
 |JDBC partition column|Numeric column exposed by the query used to split the read.
 |JDBC lower bound|Lower bound for calculating partition strides, not a row filter.
 |JDBC upper bound|Upper bound for calculating partition strides, not a row filter.
-|JDBC number of partitions|Number of partitions; classic execution requires at least this many transform copies.
+|JDBC number of partitions|Number of partitions, each read over its own connection. The local engine needs at least this many transform copies; native Spark and Beam start the readers themselves.
 
 |Specify output fields|Define the output field list instead of reading column metadata from the database.
 |Validate specified fields|When specifying fields, fail if the query result names or types do not match the list.

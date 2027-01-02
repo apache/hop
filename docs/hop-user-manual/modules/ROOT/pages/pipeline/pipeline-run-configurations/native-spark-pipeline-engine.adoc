@@ -226,7 +226,7 @@ For named Iceberg/Delta catalogs used by Lake Table transforms in **TABLE** mode
 |`DISTRIBUTED`
 
 |Source partitions
-|A source transform that is not a native Spark input (Data grid, Generate rows, CSV file input, ...) runs once and produces one Spark partition, so every transform after it runs in one task. Set a number to spread its rows over that many partitions, for example the number of executor cores. The rows keep their order: the first rows go to the first partition, the next ones to the second, and so on. Spreading costs a shuffle, except for Generate rows, which Spark runs itself: it makes its rows in that many partitions. Writers after it then write one file per partition, with `_<transform id>_<partition>` added to the file name.
+|A source transform that is not a native Spark input (Data grid, Generate rows, CSV file input, ...) runs once and produces one Spark partition, so every transform after it runs in one task. Set a number to spread its rows over that many partitions, for example the number of executor cores. The rows keep their order: the first rows go to the first partition, the next ones to the second, and so on. A xref:pipeline/transforms/tableinput.adoc#parallel-reading[Table input] that several readers share already has a partition per reader, and keeps those. Spreading costs a shuffle, except for Generate rows, which Spark runs itself: it makes its rows in that many partitions. Writers after it then write one file per partition, with `_<transform id>_<partition>` added to the file name.
 |empty (one partition)
 
 |Fuse generic transforms

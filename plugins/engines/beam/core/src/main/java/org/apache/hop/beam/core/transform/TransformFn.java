@@ -67,6 +67,7 @@ import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.IRowListener;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.RowAdapter;
+import org.apache.hop.pipeline.transform.SourceReaders;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -106,6 +107,16 @@ public class TransformFn extends TransformBaseFn {
    * ends; on the whole stream they all wait until the end of the input.
    */
   @Setter protected boolean readingAhead;
+
+  /**
+   * The readers of a transform without input: every element is the number of a reader, and the
+   * transform runs once for each, from start to end. Null for a transform that reads rows, or reads
+   * alone.
+   */
+  @Setter protected SourceReaders sourceReaders;
+
+  /** The reader that runs now, null without {@link #sourceReaders}. */
+  private transient SourceReaders.Reader sourceReader;
 
   protected List<PCollectionView<List<HopRow>>> infoCollectionViews;
   protected List<PCollection<HopRow>> infoCollections;
@@ -234,6 +245,10 @@ public class TransformFn extends TransformBaseFn {
   @ProcessElement
   public void processElement(ProcessContext context, BoundedWindow window) {
     try {
+      if (sourceReaders != null) {
+        runSourceReader(context);
+        return;
+      }
       if (initialize) {
         initializeTransformPipeline(new ProcessInitContext(context));
       }
@@ -274,6 +289,23 @@ public class TransformFn extends TransformBaseFn {
     this.partitionNr = partitionNr;
     this.partitionId = partitionId;
     processWholeStream(rows, initContext, output);
+  }
+
+  /**
+   * One reader of a source, from start to end: a worker can get several, and each needs a transform
+   * of its own.
+   */
+  private void runSourceReader(ProcessContext context)
+      throws HopException, ParseException, JsonProcessingException {
+    sourceReader = sourceReaders.reader(((Long) context.element().getRow()[0]).intValue());
+    try {
+      initializeTransformPipeline(new ProcessInitContext(context));
+      // Without input an iteration runs the transform until it has read everything
+      iterate(new TransformProcessContext(context));
+    } finally {
+      disposeTransformPipeline();
+      initialize = true;
+    }
   }
 
   /**
@@ -575,6 +607,7 @@ public class TransformFn extends TransformBaseFn {
     // The transforms run in a Beam bundle, counted from 1, already when they initialize: a writer
     // opens its file in init(), and they are initialized only once
     pipeline.setEngineBundleNr(1);
+    pipeline.setSourceReader(sourceReader);
     pipeline.prepareExecution();
 
     // Create producers so we can efficiently pass data

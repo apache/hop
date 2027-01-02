@@ -25,6 +25,7 @@ import java.util.Set;
 import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.coders.KvCoder;
 import org.apache.beam.sdk.coders.StringUtf8Coder;
+import org.apache.beam.sdk.coders.VarLongCoder;
 import org.apache.beam.sdk.coders.VoidCoder;
 import org.apache.beam.sdk.transforms.Create;
 import org.apache.beam.sdk.transforms.Flatten;
@@ -34,11 +35,13 @@ import org.apache.beam.sdk.transforms.ParDo;
 import org.apache.beam.sdk.transforms.Values;
 import org.apache.beam.sdk.transforms.View;
 import org.apache.beam.sdk.transforms.WithKeys;
+import org.apache.beam.sdk.values.KV;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.PCollectionTuple;
 import org.apache.beam.sdk.values.PCollectionView;
 import org.apache.beam.sdk.values.TupleTag;
 import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.beam.core.coder.HopRowCoder;
 import org.apache.hop.beam.core.fn.StringToHopRowFn;
 import org.apache.hop.beam.core.shared.VariableValue;
 import org.apache.hop.beam.core.transform.TransformBatchTransform;
@@ -60,6 +63,7 @@ import org.apache.hop.pipeline.DistributedPartitioning;
 import org.apache.hop.pipeline.IPartitioner;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
+import org.apache.hop.pipeline.transform.SourceReaders;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.w3c.dom.Node;
@@ -346,6 +350,13 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
             && key == null
             && runsPerBundle(transformMeta, bounded);
 
+    // A source that several readers can share runs once per reader
+    SourceReaders readers =
+        inputTransform && infoTransforms.isEmpty()
+            ? SourceReaders.of(transformMeta, variables)
+            : null;
+    SourceReaders sourceReaders = readers != null && readers.isAssigned() ? readers : null;
+
     PTransform<PCollection<HopRow>, PCollectionTuple> transformTransform;
     // A reader fed by a field runs once per bundle: batches would feed it row by row again, and
     // it would lose the rows it still owes at the end
@@ -353,6 +364,7 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
         && !partitioned
         && !perBundle
         && key == null
+        && sourceReaders == null
         && needsBatching(variables, transformMeta)) {
       transformTransform =
           new TransformBatchTransform(
@@ -393,6 +405,7 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
               parentLogChannelId);
       ((TransformTransform) transformTransform).setWholeStream(wholeStream);
       ((TransformTransform) transformTransform).setPerBundle(perBundle);
+      ((TransformTransform) transformTransform).setSourceReaders(sourceReaders);
       ((TransformTransform) transformTransform)
           .setReadingAhead(!inputTransform && BeamFieldFedReaders.readsAhead(transformMeta));
       if (key != null) {
@@ -410,7 +423,11 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
 
     ((TransformTransform) transformTransform).setErrorHandlingXml(errorHandlingXml);
 
-    if (input == null) {
+    if (sourceReaders != null) {
+      input = sourceReaderNumbers(pipeline, transformMeta, sourceReaders);
+      transformCollectionMap.put(
+          HopBeamUtil.createMainInputTupleId(transformMeta.getName()), input);
+    } else if (input == null) {
       // Start from a dummy row and group over it.
       // Trick Beam into only running a single thread of the transform that comes next.
       //
@@ -484,7 +501,8 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
             + ", infos="
             + infoTransforms.size()
             + (key != null ? ", grouped on " + key.fields() : "")
-            + (partitioned ? ", partitioned " + placement + " in " + partitionIds.size() : ""));
+            + (partitioned ? ", partitioned " + placement + " in " + partitionIds.size() : "")
+            + (sourceReaders != null ? ", readers=" + sourceReaders.count() : ""));
   }
 
   /**
@@ -510,6 +528,28 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
   private boolean runsOnce(TransformMeta transformMeta) {
     return checkTransformCopiesForReducedParallelism(transformMeta)
         || needsSingleThreading(transformMeta);
+  }
+
+  /**
+   * One row per reader of a source, with its number. Grouped on that number the readers spread over
+   * the workers. In one group, for a transform the user wants on a single thread, one worker runs
+   * them one after the other.
+   */
+  private PCollection<HopRow> sourceReaderNumbers(
+      Pipeline pipeline, TransformMeta transformMeta, SourceReaders sourceReaders) {
+    boolean single = runsOnce(transformMeta);
+    List<KV<Long, HopRow>> numbers = new ArrayList<>();
+    for (long nr = 0; nr < sourceReaders.count(); nr++) {
+      numbers.add(KV.of(single ? 0L : nr, new HopRow(new Object[] {nr})));
+    }
+    String name = transformMeta.getName();
+    return pipeline
+        .apply(
+            name + " (readers)",
+            Create.of(numbers).withCoder(KvCoder.of(VarLongCoder.of(), new HopRowCoder())))
+        .apply(name + " (spread readers)", GroupByKey.create())
+        .apply(name + " (reader groups)", Values.create())
+        .apply(name + " (reader numbers)", Flatten.iterables());
   }
 
   public static boolean needsBatching(IVariables variables, TransformMeta transformMeta) {
