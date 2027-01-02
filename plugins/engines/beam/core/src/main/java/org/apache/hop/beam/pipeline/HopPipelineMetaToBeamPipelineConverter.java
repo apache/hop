@@ -871,7 +871,8 @@ public class HopPipelineMetaToBeamPipelineConverter {
           + " pipeline on the Local engine. plugin id="
           + pluginId;
     }
-    return null;
+    // The child pipeline of a Simple mapping runs inside it, with the same limits and more
+    return BeamChildPipelines.refusal(transformMeta, variables, metadataProvider);
   }
 
   /**
