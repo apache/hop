@@ -31,6 +31,7 @@ import org.apache.hop.ui.core.gui.WindowProperty;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.apache.hop.ui.util.EnvironmentUtils;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.SWTException;
 import org.eclipse.swt.graphics.Cursor;
 import org.eclipse.swt.layout.FormAttachment;
 import org.eclipse.swt.layout.FormData;
@@ -55,8 +56,9 @@ public class ProgressMonitorDialog {
   private Label wlSubTask;
   private ProgressBar wProgressBar;
   private boolean isCancelled;
-  private InvocationTargetException targetException;
-  private InterruptedException interruptedException;
+  private volatile InvocationTargetException targetException;
+  private volatile InterruptedException interruptedException;
+  private volatile boolean workEnded;
 
   public ProgressMonitorDialog(Shell parent) {
     this.parent = parent;
@@ -180,7 +182,7 @@ public class ProgressMonitorDialog {
     display.asyncExec(launch);
   }
 
-  private void runMonitoredWork(IRunnableWithProgress runnable) {
+  void runMonitoredWork(IRunnableWithProgress runnable) {
     try {
       runnable.run(progressMonitor);
     } catch (InvocationTargetException e) {
@@ -188,29 +190,52 @@ public class ProgressMonitorDialog {
     } catch (InterruptedException e) {
       interruptedException = e;
       Thread.currentThread().interrupt();
+    } catch (RuntimeException | Error e) {
+      // Else the worker thread ends silently and run() returns as if the work had succeeded.
+      targetException = new InvocationTargetException(e);
     } finally {
       // Callers that forget monitor.done() must not leave the modal dialog up forever.
       // dispose() is idempotent, so callers that do call done() are unaffected.
       dispose();
+      workEnded = true;
+      // The event loop may sleep on a shell that done() disposed already. A message, not only a
+      // wake(): on GTK a wake() that comes before the loop sleeps can be lost, and the loop would
+      // sleep on; sleep() returns at once while a message is pending.
+      if (display != null && !display.isDisposed()) {
+        try {
+          display.asyncExec(() -> {});
+        } catch (SWTException e) {
+          // The display is disposed meanwhile: there is no event loop to end
+        }
+      }
     }
   }
 
   private void pumpDisplayUntilShellDisposed()
       throws InvocationTargetException, InterruptedException {
     while (!shell.isDisposed()) {
-      if (interruptedException != null) {
+      if (interruptedException != null || targetException != null) {
         dispose();
-        throw interruptedException;
+        throwFailure();
       }
-      if (targetException != null) {
-        dispose();
-        throw targetException;
-      }
-      if (!display.readAndDispatch()) {
-        display.sleep();
-      }
+      dispatchOrSleep();
     }
-    // The worker may dispose the shell from its finally before this loop re-checks the flags.
+    // A work that calls monitor.done() closes the shell before it ends: its failure is only known
+    // once it has ended. The events are still dispatched, for a work that calls syncExec.
+    while (!workEnded && !display.isDisposed()) {
+      dispatchOrSleep();
+    }
+    throwFailure();
+  }
+
+  private void dispatchOrSleep() {
+    if (!display.readAndDispatch()) {
+      display.sleep();
+    }
+  }
+
+  /** Throws what the work ended with, if it did not end normally. */
+  void throwFailure() throws InvocationTargetException, InterruptedException {
     if (interruptedException != null) {
       throw interruptedException;
     }
