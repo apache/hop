@@ -29,7 +29,9 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.graph.GraphUpsertNode;
 import org.apache.hop.core.graph.GraphUpsertRelationship;
 import org.apache.tinkerpop.gremlin.language.grammar.GremlinQueryParser;
+import org.apache.tinkerpop.gremlin.process.traversal.Bytecode;
 import org.apache.tinkerpop.gremlin.process.traversal.Traversal;
+import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.GraphTraversal;
 import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.GraphTraversalSource;
 import org.apache.tinkerpop.gremlin.process.traversal.translator.GroovyTranslator;
 import org.apache.tinkerpop.gremlin.structure.util.empty.EmptyGraph;
@@ -152,6 +154,24 @@ class GremlinUpsertTraversalTest {
             connection.upsert(
                 List.of(),
                 List.of(new GraphUpsertRelationship("KNOWS", keyed, nullKey, Map.of()))));
+  }
+
+  /**
+   * iterate() adds none() on the 3.7 driver Hop ships. A 3.8 server renamed that step to discard(),
+   * so Graph output fails against TinkerPop 3.8 and JanusGraph 1.2. inject(0L) is enough here:
+   * finishUpsertTraversal is what upsert() uses to submit each chunk, and EmptyGraph can run it.
+   */
+  @Test
+  void upsertFinishDoesNotSendNoneOrDiscard() {
+    GraphTraversal<?, ?> traversal = g.inject(0L);
+    GremlinGraphConnection.finishUpsertTraversal(traversal);
+    for (Bytecode.Instruction instruction :
+        traversal.asAdmin().getBytecode().getStepInstructions()) {
+      String step = instruction.getOperator();
+      assertFalse(
+          "none".equals(step) || "discard".equals(step),
+          "upsert bytecode sent " + step + ": " + traversal.asAdmin().getBytecode());
+    }
   }
 
   @Test

@@ -102,15 +102,16 @@ public class GremlinGraphConnection implements IGraphConnection {
     }
     try {
       for (int start = 0; start < nodes.size(); start += UPSERT_CHUNK_SIZE) {
-        upsertNodes(g, nodes.subList(start, Math.min(nodes.size(), start + UPSERT_CHUNK_SIZE)))
-            .iterate();
+        finishUpsertTraversal(
+            upsertNodes(
+                g, nodes.subList(start, Math.min(nodes.size(), start + UPSERT_CHUNK_SIZE))));
       }
       for (int start = 0; start < relationships.size(); start += UPSERT_CHUNK_SIZE) {
-        upsertRelationships(
+        finishUpsertTraversal(
+            upsertRelationships(
                 g,
                 relationships.subList(
-                    start, Math.min(relationships.size(), start + UPSERT_CHUNK_SIZE)))
-            .iterate();
+                    start, Math.min(relationships.size(), start + UPSERT_CHUNK_SIZE))));
       }
     } catch (Exception e) {
       throw new HopException("Error writing nodes and relationships to the Gremlin server", e);
@@ -140,6 +141,15 @@ public class GremlinGraphConnection implements IGraphConnection {
                 + "': Gremlin upserts need a value for every key to find the node");
       }
     }
+  }
+
+  /**
+   * Submit an upsert traversal. {@code iterate()} appends {@code none()} on TinkerPop 3.7 and
+   * {@code discard()} on 3.8, and a server on the other version rejects that step. {@code toList()}
+   * runs the same side effects and sends neither step, so one driver works with both servers.
+   */
+  static void finishUpsertTraversal(GraphTraversal<?, ?> traversal) {
+    traversal.toList();
   }
 
   /**
